@@ -7,6 +7,7 @@ import '../services/store_api_service.dart';
 import '../utils/toast_helper.dart';
 import 'contact_tab.dart';
 import 'forgot_password_screen.dart';
+import 'login_screen.dart';
 import 'order_details_screen.dart';
 import 'policy_screen.dart';
 
@@ -22,6 +23,10 @@ class ProfileTab extends StatelessWidget {
 
   void _doLogout(BuildContext context) {
     context.read<AuthProvider>().logout();
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
   }
 
   void _showLoginDialog(BuildContext context) {

@@ -18,6 +18,7 @@ class PaymentScreen extends StatefulWidget {
   final String pincode;
   final String deliveryDate;
   final String deliverySlot;
+  final String customerNote;
 
   const PaymentScreen({
     super.key,
@@ -30,6 +31,7 @@ class PaymentScreen extends StatefulWidget {
     required this.pincode,
     required this.deliveryDate,
     required this.deliverySlot,
+    this.customerNote = '',
   });
 
   @override
@@ -41,19 +43,78 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _placing = false;
 
   final StoreApiService _service = StoreApiService();
+  final TextEditingController _couponCtrl = TextEditingController();
   StoreCartSession? _session;
   StoreCartTotals? _totals;
+  List<StoreAvailableCoupon> _availableCoupons = const [];
   bool _preparing = true;
+  bool _applyingCoupon = false;
   String? _prepareError;
+
+  bool get _isCodAllowed => widget.deliverySlot == '9:00am - 12:00pm';
 
   @override
   void initState() {
     super.initState();
+    if (!_isCodAllowed) {
+      _selectedPayment = 'razorpay';
+    }
     _prepareCart();
+    _loadAvailableCoupons();
+  }
+
+  Future<void> _loadAvailableCoupons() async {
+    final coupons = await _service.fetchAvailableCoupons();
+    if (!mounted) return;
+    setState(() => _availableCoupons = coupons);
+  }
+
+  Future<void> _applyCoupon(String code) async {
+    final session = _session;
+    final trimmed = code.trim();
+    if (session == null || trimmed.isEmpty || _applyingCoupon) return;
+
+    setState(() => _applyingCoupon = true);
+    try {
+      final updated = await _service.applyCoupon(session, trimmed);
+      if (!mounted) return;
+      _couponCtrl.clear();
+      setState(() {
+        _totals = updated;
+        _applyingCoupon = false;
+      });
+      showSuccessToast(context, 'Coupon "$trimmed" applied!');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _applyingCoupon = false);
+      final msg = e is StoreApiException ? e.message : 'Could not apply coupon';
+      showErrorToast(context, msg);
+    }
+  }
+
+  Future<void> _removeCoupon(String code) async {
+    final session = _session;
+    if (session == null || _applyingCoupon) return;
+
+    setState(() => _applyingCoupon = true);
+    try {
+      final updated = await _service.removeCoupon(session, code);
+      if (!mounted) return;
+      setState(() {
+        _totals = updated;
+        _applyingCoupon = false;
+      });
+      showInfoToast(context, 'Coupon "$code" removed');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _applyingCoupon = false);
+      showErrorToast(context, 'Could not remove coupon');
+    }
   }
 
   @override
   void dispose() {
+    _couponCtrl.dispose();
     _service.dispose();
     super.dispose();
   }
@@ -179,13 +240,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final address = '${widget.address1}, ${widget.city} - ${widget.pincode}';
     final (firstName, lastName) = _nameParts;
 
-    // Delivery date/slot are passed to the store as a structured note —
-    // the only channel the standard Store API offers without custom code.
+    // Delivery date/slot and optional customer note
     final noteBuffer = StringBuffer()
       ..writeln('Delivery Date: ${widget.deliveryDate}')
       ..writeln('Delivery Slot: ${widget.deliverySlot}');
     if (widget.altPhone.trim().isNotEmpty) {
       noteBuffer.writeln('Alternative Phone: ${widget.altPhone.trim()}');
+    }
+    if (widget.customerNote.trim().isNotEmpty) {
+      noteBuffer.writeln('Customer Note: ${widget.customerNote.trim()}');
     }
 
     StoreCheckoutResult? result;
@@ -223,6 +286,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
 
     final isOnline = _selectedPayment != 'cod';
+    // Best-effort sync of delivery date & slot to WooCommerce order meta
+    _service.syncOrderDeliveryMeta(
+      orderId: result.orderId,
+      orderKey: result.orderKey,
+      deliveryDate: widget.deliveryDate,
+      deliverySlot: widget.deliverySlot,
+    );
     final order = cart.recordOrder(
       total: totals.totalPrice,
       payment: _selectedPayment == 'cod' ? 'Cash on Delivery' : 'Online (UPI / Card / NetBanking)',
@@ -307,22 +377,64 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         ),
                       ],
                     ),
+                    if (widget.customerNote.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.note_alt_outlined, size: 18, color: Color(0xFFF55D2C)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Note: ${widget.customerNote.trim()}',
+                              style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey.shade700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 12),
+            _sectionHeader('Apply Coupon'),
+            _buildCouponCard(),
+            const SizedBox(height: 12),
             _sectionHeader('Order Total'),
             _buildTotalsCard(),
             const SizedBox(height: 12),
             _sectionHeader('Choose Payment Method'),
-            _paymentOption(
-              'cod',
-              'Cash on Delivery',
-              'Pay with CASH upon delivery. We encourage cashless Transactions.',
-              Icons.money,
-              Colors.green,
-            ),
+            if (_isCodAllowed)
+              _paymentOption(
+                'cod',
+                'Cash on Delivery',
+                'Pay with CASH upon delivery. We encourage cashless Transactions.',
+                Icons.money,
+                Colors.green,
+              )
+            else
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.orange.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: Colors.orange.shade800),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Cash on Delivery is not available for the 2nd & 3rd delivery slots. Please pay online.',
+                        style: GoogleFonts.poppins(fontSize: 12, color: Colors.orange.shade900),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             _paymentOption(
               'razorpay',
               'UPI / Cards / NetBanking (Razorpay)',
@@ -335,6 +447,133 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ),
       ),
       bottomNavigationBar: _buildBottomBar(),
+    );
+  }
+
+  Widget _buildCouponCard() {
+    final applied = _totals?.appliedCoupons ?? const [];
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _couponCtrl,
+                    enabled: !_preparing && !_applyingCoupon && _session != null,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: InputDecoration(
+                      hintText: 'Enter coupon code',
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.local_offer_outlined, size: 18),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: (_preparing || _applyingCoupon || _session == null)
+                      ? null
+                      : () => _applyCoupon(_couponCtrl.text),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF55D2C),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: _applyingCoupon
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          'Apply',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+            if (applied.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: applied
+                    .map(
+                      (c) => Chip(
+                        backgroundColor: Colors.green.shade50,
+                        side: BorderSide(color: Colors.green.shade300),
+                        avatar: Icon(Icons.check_circle, size: 16, color: Colors.green.shade700),
+                        label: Text(
+                          '${c.code.toUpperCase()} (-${_fmt(c.discountAmount)})',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.green.shade800,
+                          ),
+                        ),
+                        onDeleted: _applyingCoupon ? null : () => _removeCoupon(c.code),
+                        deleteIconColor: Colors.green.shade700,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+            if (_availableCoupons.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Available Coupons:',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _availableCoupons.map((c) {
+                  final alreadyApplied = applied.any(
+                    (a) => a.code.toLowerCase() == c.code.toLowerCase(),
+                  );
+                  return ActionChip(
+                    avatar: const Icon(Icons.confirmation_number_outlined,
+                        size: 15, color: Color(0xFFF55D2C)),
+                    label: Text(
+                      c.description.isNotEmpty
+                          ? '${c.code.toUpperCase()} • ${c.description}'
+                          : c.code.toUpperCase(),
+                      style: GoogleFonts.poppins(fontSize: 11.5),
+                    ),
+                    backgroundColor: alreadyApplied
+                        ? Colors.green.shade50
+                        : const Color(0xFFF55D2C).withValues(alpha: 0.08),
+                    onPressed: (alreadyApplied || _preparing || _applyingCoupon || _session == null)
+                        ? null
+                        : () => _applyCoupon(c.code),
+                  );
+                }).toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -412,6 +651,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
             for (final fee in totals.fees)
               _priceRow(fee.name, _fmt(fee.amount)),
             _priceRow('Delivery', _fmt(totals.shipping)),
+            if (totals.discount > 0)
+              _priceRow('Coupon discount', '-${_fmt(totals.discount)}'),
             const Divider(height: 16),
             _priceRow('Total', _fmt(totals.totalPrice), bold: true),
             const SizedBox(height: 6),

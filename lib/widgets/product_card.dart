@@ -175,7 +175,12 @@ class ProductCard extends StatelessWidget {
                                   ),
                                 ),
                                 InkWell(
-                                  onTap: () => cart.incrementQuantity(product),
+                                  onTap: () {
+                                    final err = cart.incrementQuantity(product);
+                                    if (err != null) {
+                                      showWarningToast(context, err);
+                                    }
+                                  },
                                   borderRadius: const BorderRadius.horizontal(
                                     right: Radius.circular(5),
                                   ),
@@ -197,8 +202,12 @@ class ProductCard extends StatelessWidget {
                         : ElevatedButton(
                             onPressed: product.inStock
                                 ? () {
-                                    cart.addToCart(product);
-                                    showCartToast(context, product, added: true);
+                                    final err = cart.addToCart(product);
+                                    if (err != null) {
+                                      showWarningToast(context, err);
+                                    } else {
+                                      showCartToast(context, product, added: true);
+                                    }
                                   }
                                 : null,
                             style: ElevatedButton.styleFrom(

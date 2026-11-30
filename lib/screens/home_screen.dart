@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/cart_provider.dart';
@@ -24,34 +25,83 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _navIndex = 0;
+  final List<GlobalKey<NavigatorState>> _navKeys = List.generate(
+    5,
+    (_) => GlobalKey<NavigatorState>(),
+  );
 
   void _onNavTap(int index) {
-    setState(() => _navIndex = index);
+    if (index == _navIndex) {
+      // Pop to the root of the already-selected tab
+      _navKeys[index].currentState?.popUntil((route) => route.isFirst);
+    } else {
+      setState(() => _navIndex = index);
+    }
+  }
+
+  AppBar _buildTabAppBar(BuildContext tabContext) {
+    return AppBar(
+      title: const AppLogo(),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.search),
+          onPressed: () => Navigator.push(
+            tabContext,
+            MaterialPageRoute(builder: (_) => const SearchScreen()),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTabNavigator(int index, Widget child) {
+    return Navigator(
+      key: _navKeys[index],
+      onGenerateRoute: (_) => MaterialPageRoute(
+        builder: (tabContext) => index == 0
+            ? Builder(
+                builder: (innerCtx) => Scaffold(
+                  appBar: _buildTabAppBar(innerCtx),
+                  body: _buildHomeContent(innerCtx),
+                ),
+              )
+            : Scaffold(
+                appBar: _buildTabAppBar(tabContext),
+                body: child,
+              ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _navIndex == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        setState(() => _navIndex = 0);
+        final currentNav = _navKeys[_navIndex].currentState;
+        if (currentNav != null && currentNav.canPop()) {
+          currentNav.pop();
+          return;
+        }
+        if (_navIndex != 0) {
+          setState(() => _navIndex = 0);
+          return;
+        }
+        SystemNavigator.pop();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: const AppLogo(),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SearchScreen()),
-            ),
-          ),
-        ],
-      ),
-      body: _navIndex == 0 ? _buildHomeContent(context) : _getScreen(),
-      bottomNavigationBar: NavigationBar(
+        body: IndexedStack(
+          index: _navIndex,
+          children: [
+            _buildTabNavigator(0, const SizedBox.shrink()),
+            _buildTabNavigator(1, const ContactTab(hideAppBar: true)),
+            _buildTabNavigator(2, const ShopTab()),
+            _buildTabNavigator(3, const CartTab()),
+            _buildTabNavigator(4, const ProfileTab()),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
         selectedIndex: _navIndex,
         onDestinationSelected: _onNavTap,
         animationDuration: const Duration(milliseconds: 300),
@@ -126,21 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       ),
     );
-  }
-
-  Widget _getScreen() {
-    switch (_navIndex) {
-      case 1:
-        return const ContactTab(hideAppBar: true);
-      case 2:
-        return const ShopTab();
-      case 3:
-        return const CartTab();
-      case 4:
-        return const ProfileTab();
-      default:
-        return const SizedBox.shrink();
-    }
   }
 
   Widget _buildHomeContent(BuildContext context) {

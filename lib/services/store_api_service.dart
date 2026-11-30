@@ -118,19 +118,25 @@ class StoreApiService {
         : '';
 
     final htmlPrice = _stripHtml(json['price_html']?.toString() ?? '');
+    final shortDesc = _stripHtmlPreserveLines(
+      json['short_description']?.toString() ?? '',
+    );
+    final longDesc = _stripHtmlPreserveLines(
+      json['description']?.toString() ?? '',
+    );
 
     return SeaProduct(
       id: json['id'].toString(),
       name: _decodeEntities(json['name']?.toString() ?? ''),
-      description: _stripHtml(json['description']?.toString() ??
-          json['short_description']?.toString() ??
-          ''),
+      description: longDesc.isNotEmpty ? longDesc : shortDesc,
+      shortDescription: shortDesc,
       category: category,
       price: price,
       priceUnit: _unitFrom(htmlPrice),
       weight: _weight(json),
       imageUrl: imageUrl,
       inStock: json['is_in_stock'] == true,
+      stockQuantity: _stockQuantity(json),
       isFeatured: json['featured'] == true,
       isNew: false,
       isSale: (json['on_sale'] == true) || (sale > 0 && sale < regular),
@@ -166,12 +172,38 @@ class StoreApiService {
     return '';
   }
 
+  int? _stockQuantity(Map<String, dynamic> json) {
+    if (json['sold_individually'] == true) return 1;
+    final addToCart = json['add_to_cart'];
+    if (addToCart is Map<String, dynamic>) {
+      final maxQty = (addToCart['maximum'] as num?)?.toInt();
+      if (maxQty != null && maxQty > 0 && maxQty < 9999) {
+        return maxQty;
+      }
+    }
+    final low = (json['low_stock_remaining'] as num?)?.toInt();
+    if (low != null && low >= 0) return low;
+    return null;
+  }
+
   static final RegExp _tag = RegExp(r'<[^>]*>');
   static final RegExp _space = RegExp(r'\s+');
+  static final RegExp _lineBreaks = RegExp(r'<br\s*/?>|</p>|</li>|</h\d>', caseSensitive: false);
 
   String _stripHtml(String input) {
     final withoutTags = input.replaceAll(_tag, ' ');
     return _decodeEntities(withoutTags).replaceAll(_space, ' ').trim();
+  }
+
+  String _stripHtmlPreserveLines(String input) {
+    final withNewlines = input.replaceAll(_lineBreaks, '\n');
+    final withoutTags = withNewlines.replaceAll(_tag, '');
+    final lines = _decodeEntities(withoutTags)
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'[ \t]+'), ' ').trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    return lines.join('\n');
   }
 
   String _decodeEntities(String input) {
@@ -254,8 +286,14 @@ class StoreApiService {
         .timeout(const Duration(seconds: 25));
 
     if (res.statusCode != 200 && res.statusCode != 201) {
-      throw StoreApiException(
-          'Could not add item to cart (${res.statusCode})');
+      String message = 'Could not add item to cart (${res.statusCode})';
+      try {
+        final err = jsonDecode(res.body);
+        if (err is Map && err['message'] != null) {
+          message = _stripHtml(err['message'].toString());
+        }
+      } catch (_) {}
+      throw StoreApiException(message);
     }
   }
 
@@ -389,6 +427,105 @@ class StoreApiService {
       throw const StoreApiException('Unexpected response while calculating delivery');
     }
 
+    return _parseCartTotals(json);
+  }
+
+  /// Apply a WooCommerce coupon code to the active Store API cart session.
+  Future<StoreCartTotals> applyCoupon(
+    StoreCartSession session,
+    String code,
+  ) async {
+    final res = await _client
+        .post(
+          Uri.parse('$_base/cart/apply-coupon'),
+          headers: {
+            ..._headers,
+            'Nonce': session.nonce,
+            'Cart-Token': session.token,
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'code': code.trim()}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (res.statusCode != 200) {
+      String message = 'Invalid or inapplicable coupon code';
+      try {
+        final err = jsonDecode(res.body);
+        if (err is Map && err['message'] != null) {
+          message = _stripHtml(err['message'].toString());
+        }
+      } catch (_) {}
+      throw StoreApiException(message);
+    }
+
+    final json = jsonDecode(res.body);
+    if (json is! Map<String, dynamic>) {
+      throw const StoreApiException('Unexpected response while applying coupon');
+    }
+    return _parseCartTotals(json);
+  }
+
+  /// Remove an applied coupon code from the active Store API cart session.
+  Future<StoreCartTotals> removeCoupon(
+    StoreCartSession session,
+    String code,
+  ) async {
+    final res = await _client
+        .post(
+          Uri.parse('$_base/cart/remove-coupon'),
+          headers: {
+            ..._headers,
+            'Nonce': session.nonce,
+            'Cart-Token': session.token,
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'code': code.trim()}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (res.statusCode != 200) {
+      throw StoreApiException('Could not remove coupon (${res.statusCode})');
+    }
+
+    final json = jsonDecode(res.body);
+    if (json is! Map<String, dynamic>) {
+      throw const StoreApiException('Unexpected response while removing coupon');
+    }
+    return _parseCartTotals(json);
+  }
+
+  /// Fetch active public coupons from the custom WordPress endpoint.
+  /// Returns an empty list if the endpoint is unavailable.
+  Future<List<StoreAvailableCoupon>> fetchAvailableCoupons() async {
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('https://kolkatafish.com/wp-json/kolkatafish/v1/coupons'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) return const [];
+      final decoded = jsonDecode(res.body);
+      final list = decoded is Map && decoded['coupons'] is List
+          ? decoded['coupons'] as List
+          : (decoded is List ? decoded : const []);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map((c) => StoreAvailableCoupon(
+                code: c['code']?.toString() ?? '',
+                description: c['description']?.toString() ?? '',
+                discountType: c['discount_type']?.toString() ?? '',
+                amount: c['amount']?.toString() ?? '',
+              ))
+          .where((c) => c.code.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  StoreCartTotals _parseCartTotals(Map<String, dynamic> json) {
     final totalsMap = json['totals'] is Map<String, dynamic>
         ? json['totals'] as Map<String, dynamic>
         : const <String, dynamic>{};
@@ -402,6 +539,19 @@ class StoreApiService {
             name: f['name']?.toString() ?? 'Fee',
             amount: _toRupees(
                 (f['totals'] is Map ? f['totals']['total'] : null), minorUnit),
+          ),
+    ];
+
+    final appliedCoupons = <StoreCoupon>[
+      for (final c
+          in (json['coupons'] is List ? json['coupons'] as List : const []))
+        if (c is Map<String, dynamic>)
+          StoreCoupon(
+            code: c['code']?.toString() ?? '',
+            discountAmount: _toRupees(
+              (c['totals'] is Map ? c['totals']['total_discount'] : null),
+              minorUnit,
+            ),
           ),
     ];
 
@@ -427,8 +577,37 @@ class StoreApiService {
       totalItems: _toRupees(totalsMap['total_items'], minorUnit),
       fees: fees,
       shipping: shipping,
+      discount: _toRupees(totalsMap['total_discount'], minorUnit),
+      appliedCoupons: appliedCoupons,
       totalPrice: _toRupees(totalsMap['total_price'], minorUnit),
     );
+  }
+
+  /// Best-effort sync of delivery date & time slot to WooCommerce order meta
+  /// so admin delivery date/time filters recognize app orders.
+  Future<void> syncOrderDeliveryMeta({
+    required int orderId,
+    required String orderKey,
+    required String deliveryDate,
+    required String deliverySlot,
+  }) async {
+    try {
+      await _client
+          .post(
+            Uri.parse('https://kolkatafish.com/wp-json/kolkatafish/v1/order-delivery'),
+            headers: {
+              ..._headers,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'order_id': orderId,
+              'order_key': orderKey,
+              'delivery_date': deliveryDate,
+              'delivery_slot': deliverySlot,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+    } catch (_) {}
   }
 
   /// Fetch the live status of an order previously placed through the Store API.
@@ -477,13 +656,38 @@ class StoreCartTotals {
   final double totalItems;
   final List<StoreFee> fees;
   final double shipping;
+  final double discount;
+  final List<StoreCoupon> appliedCoupons;
   final double totalPrice;
 
   const StoreCartTotals({
     required this.totalItems,
     required this.fees,
     required this.shipping,
+    this.discount = 0,
+    this.appliedCoupons = const [],
     required this.totalPrice,
+  });
+}
+
+class StoreCoupon {
+  final String code;
+  final double discountAmount;
+
+  const StoreCoupon({required this.code, required this.discountAmount});
+}
+
+class StoreAvailableCoupon {
+  final String code;
+  final String description;
+  final String discountType;
+  final String amount;
+
+  const StoreAvailableCoupon({
+    required this.code,
+    required this.description,
+    required this.discountType,
+    required this.amount,
   });
 }
 

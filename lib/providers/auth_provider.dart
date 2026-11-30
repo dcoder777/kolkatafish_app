@@ -18,10 +18,13 @@ class AuthProvider extends ChangeNotifier {
   String _userPhone = '';
 
   final AuthService _authService = AuthService();
+  late final Future<void> _restoreFuture;
 
   AuthProvider() {
-    _restore();
+    _restoreFuture = _restore();
   }
+
+  Future<void> ensureRestored() => _restoreFuture;
 
   Future<void> _restore() async {
     try {

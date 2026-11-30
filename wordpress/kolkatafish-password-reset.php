@@ -57,6 +57,20 @@ add_action('rest_api_init', function () {
         'callback'            => 'kf_rest_login_handler',
         'permission_callback' => '__return_true',
     ], true);
+
+    // 6. List Active Public Coupons for the App
+    register_rest_route('kolkatafish/v1', '/coupons', [
+        'methods'             => 'GET',
+        'callback'            => 'kf_rest_coupons_handler',
+        'permission_callback' => '__return_true',
+    ], true);
+
+    // 7. Save Delivery Date & Time Slot Meta on App Orders
+    register_rest_route('kolkatafish/v1', '/order-delivery', [
+        'methods'             => 'POST',
+        'callback'            => 'kf_rest_order_delivery_handler',
+        'permission_callback' => '__return_true',
+    ], true);
 });
 
 /**
@@ -354,4 +368,142 @@ function kf_rest_login_handler(WP_REST_Request $request) {
             'billing_phone' => (string) $billing_phone,
         ]
     ], 200);
+}
+
+/**
+ * 6. List active public WooCommerce coupons for the app.
+ */
+function kf_rest_coupons_handler(WP_REST_Request $request) {
+    $args = [
+        'post_type'      => 'shop_coupon',
+        'post_status'    => 'publish',
+        'posts_per_page' => 20,
+        'orderby'        => 'date',
+        'order'          => 'DESC',
+    ];
+    $posts = get_posts($args);
+    $now   = current_time('timestamp');
+    $list  = [];
+
+    foreach ($posts as $post) {
+        if (!class_exists('WC_Coupon')) {
+            continue;
+        }
+        $coupon = new WC_Coupon($post->post_title);
+        $expiry = $coupon->get_date_expires();
+        if ($expiry && $expiry->getTimestamp() < $now) {
+            continue;
+        }
+        $limit = $coupon->get_usage_limit();
+        if ($limit > 0 && $coupon->get_usage_count() >= $limit) {
+            continue;
+        }
+        $list[] = [
+            'code'          => $coupon->get_code(),
+            'description'   => $coupon->get_description(),
+            'discount_type' => $coupon->get_discount_type(),
+            'amount'        => (string) $coupon->get_amount(),
+        ];
+    }
+
+    return new WP_REST_Response([
+        'success' => true,
+        'coupons' => $list,
+    ], 200);
+}
+
+/**
+ * Helper to apply delivery date & slot meta to a WC_Order so WooCommerce
+ * delivery date/time admin filters work for app orders.
+ */
+function kf_apply_delivery_meta_to_order($order, $date_str, $slot_str) {
+    if (!$order || !is_a($order, 'WC_Order')) {
+        return false;
+    }
+    $date_str = trim((string) $date_str);
+    $slot_str = trim((string) $slot_str);
+    if ($date_str === '' && $slot_str === '') {
+        return false;
+    }
+
+    if ($date_str !== '') {
+        $dt = DateTime::createFromFormat('d/m/Y', $date_str);
+        if (!$dt) {
+            $dt = DateTime::createFromFormat('Y-m-d', $date_str);
+        }
+        $ymd       = $dt ? $dt->format('Y-m-d') : $date_str;
+        $dmy       = $dt ? $dt->format('d/m/Y') : $date_str;
+        $timestamp = $dt ? $dt->setTime(0, 0, 0)->getTimestamp() : strtotime($date_str);
+
+        // Common WooCommerce Delivery Date plugin meta keys
+        $order->update_meta_data('Delivery Date', $dmy);
+        $order->update_meta_data('_delivery_date', $ymd);
+        $order->update_meta_data('delivery_date', $ymd);
+        $order->update_meta_data('jckwds_date', $dmy);
+        $order->update_meta_data('jckwds_date_ymd', $ymd);
+        $order->update_meta_data('coderockz_woo_delivery_date_field', $dmy);
+        $order->update_meta_data('pi_delivery_date', $ymd);
+        if ($timestamp) {
+            $order->update_meta_data('_orddd_timestamp', $timestamp);
+            $order->update_meta_data('_orddd_lite_timestamp', $timestamp);
+            $order->update_meta_data('jckwds_timestamp', $timestamp);
+        }
+    }
+
+    if ($slot_str !== '') {
+        $order->update_meta_data('Time Slot', $slot_str);
+        $order->update_meta_data('Delivery Time', $slot_str);
+        $order->update_meta_data('_delivery_time_slot', $slot_str);
+        $order->update_meta_data('jckwds_timeslot', $slot_str);
+        $order->update_meta_data('coderockz_woo_delivery_time_field', $slot_str);
+        $order->update_meta_data('pi_delivery_time', $slot_str);
+        $order->update_meta_data('_orddd_time_slot', $slot_str);
+    }
+
+    $order->save();
+    return true;
+}
+
+/**
+ * Automatically extract Delivery Date & Slot from Store API customer_note.
+ */
+add_action('woocommerce_store_api_checkout_order_processed', function ($order) {
+    if (!$order || !is_a($order, 'WC_Order')) {
+        return;
+    }
+    $note = (string) $order->get_customer_note();
+    $date_str = '';
+    $slot_str = '';
+    if (preg_match('/Delivery Date:\s*([^\r\n]+)/i', $note, $m)) {
+        $date_str = trim($m[1]);
+    }
+    if (preg_match('/Delivery Slot:\s*([^\r\n]+)/i', $note, $m)) {
+        $slot_str = trim($m[1]);
+    }
+    if ($date_str !== '' || $slot_str !== '') {
+        kf_apply_delivery_meta_to_order($order, $date_str, $slot_str);
+    }
+}, 20, 1);
+
+/**
+ * 7. Explicit REST endpoint to save delivery date & slot meta on an order.
+ */
+function kf_rest_order_delivery_handler(WP_REST_Request $request) {
+    $order_id      = intval($request->get_param('order_id'));
+    $order_key     = sanitize_text_field((string) $request->get_param('order_key'));
+    $delivery_date = sanitize_text_field((string) $request->get_param('delivery_date'));
+    $delivery_slot = sanitize_text_field((string) $request->get_param('delivery_slot'));
+
+    if (!$order_id || empty($order_key) || !function_exists('wc_get_order')) {
+        return new WP_REST_Response(['success' => false, 'message' => 'Invalid order parameters.'], 400);
+    }
+
+    $order = wc_get_order($order_id);
+    if (!$order || $order->get_order_key() !== $order_key) {
+        return new WP_REST_Response(['success' => false, 'message' => 'Order verification failed.'], 403);
+    }
+
+    kf_apply_delivery_meta_to_order($order, $delivery_date, $delivery_slot);
+
+    return new WP_REST_Response(['success' => true, 'message' => 'Delivery meta saved.'], 200);
 }

@@ -23,6 +23,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _addressCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
   final _pincodeCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
 
   DateTime _selectedDate = DateTime.now();
   String? _selectedSlot;
@@ -67,6 +68,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _addressCtrl.dispose();
     _cityCtrl.dispose();
     _pincodeCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
@@ -183,6 +185,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           pincode: _pincodeCtrl.text.trim(),
           deliveryDate: _formatDate(_selectedDate),
           deliverySlot: _selectedSlot!,
+          customerNote: _noteCtrl.text.trim(),
         ),
       ),
     );
@@ -474,6 +477,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    _validatedInput(
+                      label: 'Order / Delivery Note (Optional)',
+                      ctrl: _noteCtrl,
+                      icon: Icons.note_alt_outlined,
+                      maxLines: 2,
+                      isRequired: false,
                     ),
                   ],
                 ),

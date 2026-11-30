@@ -311,26 +311,32 @@ class CartProvider extends ChangeNotifier {
   bool isInWishlist(SeaProduct product) =>
       _wishlistItems.any((p) => p.id == product.id);
 
-  void addToCart(SeaProduct product, {int quantity = 1}) {
+  /// Returns `null` if added, or a user-facing stock error message if blocked.
+  String? addToCart(SeaProduct product, {int quantity = 1}) {
+    if (!product.inStock) {
+      return '${product.name} is currently out of stock.';
+    }
+    final qtyToAdd = quantity > 0 ? quantity : 1;
     final idx = _cartItems.indexWhere((c) => c.product.id == product.id);
+    final currentQty = idx != -1 ? _cartItems[idx].quantity : 0;
+    final maxStock = product.stockQuantity;
+    if (maxStock != null && currentQty + qtyToAdd > maxStock) {
+      return 'Only $maxStock pack(s) of ${product.name} available in stock.';
+    }
+
     if (idx != -1) {
-      _cartItems[idx].quantity += quantity;
+      _cartItems[idx].quantity += qtyToAdd;
     } else {
-      _cartItems.add(CartItem(product: product, quantity: quantity > 0 ? quantity : 1));
+      _cartItems.add(CartItem(product: product, quantity: qtyToAdd));
     }
     _saveCartAndWishlist();
     notifyListeners();
+    return null;
   }
 
-  void incrementQuantity(SeaProduct product) {
-    final idx = _cartItems.indexWhere((c) => c.product.id == product.id);
-    if (idx != -1) {
-      _cartItems[idx].quantity += 1;
-      _saveCartAndWishlist();
-      notifyListeners();
-    } else {
-      addToCart(product, quantity: 1);
-    }
+  /// Returns `null` if incremented, or a user-facing stock error message if blocked.
+  String? incrementQuantity(SeaProduct product) {
+    return addToCart(product, quantity: 1);
   }
 
   void decrementQuantity(SeaProduct product) {

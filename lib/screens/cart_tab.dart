@@ -164,7 +164,12 @@ class CartTab extends StatelessWidget {
                               ),
                             ),
                             InkWell(
-                              onTap: () => cart.incrementQuantity(item),
+                              onTap: () {
+                                final err = cart.incrementQuantity(item);
+                                if (err != null) {
+                                  showWarningToast(context, err);
+                                }
+                              },
                               borderRadius: const BorderRadius.horizontal(
                                 right: Radius.circular(7),
                               ),

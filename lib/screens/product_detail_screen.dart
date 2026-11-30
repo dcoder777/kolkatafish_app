@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/sea_product.dart';
 import '../providers/cart_provider.dart';
+import '../utils/toast_helper.dart';
 import '../widgets/app_network_image.dart';
 
 class ProductDetailScreen extends StatelessWidget {
@@ -105,12 +106,54 @@ class ProductDetailScreen extends StatelessWidget {
                         size: 12,
                         color: product.inStock ? Colors.green : Colors.red),
                     const SizedBox(width: 6),
-                    Text(product.inStock ? 'In Stock' : 'Out of Stock',
+                    Text(
+                        product.inStock
+                            ? (product.stockQuantity != null
+                                ? 'In Stock (${product.stockQuantity} left)'
+                                : 'In Stock')
+                            : 'Out of Stock',
                         style: GoogleFonts.poppins(
                             fontSize: 14,
                             color: product.inStock ? Colors.green : Colors.red,
                             fontWeight: FontWeight.w500)),
                   ]),
+                  if (product.shortDescription.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF55D2C).withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFF55D2C).withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pack & Weight Details',
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFFF55D2C),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            product.shortDescription,
+                            style: GoogleFonts.poppins(
+                              fontSize: 13,
+                              color: Colors.black87,
+                              height: 1.6,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Text('Description',
                       style: GoogleFonts.poppins(
@@ -207,7 +250,12 @@ class ProductDetailScreen extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => cart.incrementQuantity(product),
+                          onPressed: () {
+                            final err = cart.incrementQuantity(product);
+                            if (err != null) {
+                              showWarningToast(context, err);
+                            }
+                          },
                           icon: const Icon(
                             Icons.add,
                             color: Color(0xFFF55D2C),
@@ -217,7 +265,16 @@ class ProductDetailScreen extends StatelessWidget {
                     ),
                   )
                 : ElevatedButton.icon(
-                    onPressed: product.inStock ? () => cart.addToCart(product) : null,
+                    onPressed: product.inStock
+                        ? () {
+                            final err = cart.addToCart(product);
+                            if (err != null) {
+                              showWarningToast(context, err);
+                            } else {
+                              showCartToast(context, product, added: true);
+                            }
+                          }
+                        : null,
                     icon: Icon(
                       product.inStock
                           ? Icons.add_shopping_cart
