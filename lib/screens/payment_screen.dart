@@ -46,7 +46,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final TextEditingController _couponCtrl = TextEditingController();
   StoreCartSession? _session;
   StoreCartTotals? _totals;
-  List<StoreAvailableCoupon> _availableCoupons = const [];
+  List<StoreCoupon> _availableCoupons = const [];
   bool _preparing = true;
   bool _applyingCoupon = false;
   String? _prepareError;
@@ -243,7 +243,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
     // Delivery date/slot and optional customer note
     final noteBuffer = StringBuffer()
       ..writeln('Delivery Date: ${widget.deliveryDate}')
-      ..writeln('Delivery Slot: ${widget.deliverySlot}');
+      ..writeln('Delivery Slot: ${widget.deliverySlot}')
+      ..writeln('add_delivery_date: ${widget.deliveryDate}')
+      ..writeln('add_delivery_time: ${widget.deliverySlot}');
     if (widget.altPhone.trim().isNotEmpty) {
       noteBuffer.writeln('Alternative Phone: ${widget.altPhone.trim()}');
     }
@@ -267,7 +269,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
         phone: widget.phone,
         paymentMethod: _selectedPayment,
         customerNote: noteBuffer.toString(),
+        deliveryDate: widget.deliveryDate,
+        deliverySlot: widget.deliverySlot,
       );
+
+      // Immediately sync slot data directly into WooCommerce order meta
+      if (result.orderId > 0 &&
+          (widget.deliveryDate.isNotEmpty || widget.deliverySlot.isNotEmpty)) {
+        await _service.setOrderDelivery(
+          orderId: result.orderId,
+          orderKey: result.orderKey,
+          deliveryDate: widget.deliveryDate,
+          deliverySlot: widget.deliverySlot,
+        );
+      }
     } catch (e) {
       syncError = e is StoreApiException ? e.message : 'Could not reach the store';
     }
@@ -284,6 +299,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
       );
       return;
     }
+
+    // Keep user permanently logged in once order is placed
+    final auth = context.read<AuthProvider>();
+    auth.login(widget.customerName, _billingEmail, phone: widget.phone);
 
     final isOnline = _selectedPayment != 'cod';
     // Best-effort sync of delivery date & slot to WooCommerce order meta
@@ -515,19 +534,19 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 runSpacing: 6,
                 children: applied
                     .map(
-                      (c) => Chip(
+                      (code) => Chip(
                         backgroundColor: Colors.green.shade50,
                         side: BorderSide(color: Colors.green.shade300),
                         avatar: Icon(Icons.check_circle, size: 16, color: Colors.green.shade700),
                         label: Text(
-                          '${c.code.toUpperCase()} (-${_fmt(c.discountAmount)})',
+                          code.toUpperCase(),
                           style: GoogleFonts.poppins(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: Colors.green.shade800,
                           ),
                         ),
-                        onDeleted: _applyingCoupon ? null : () => _removeCoupon(c.code),
+                        onDeleted: _applyingCoupon ? null : () => _removeCoupon(code),
                         deleteIconColor: Colors.green.shade700,
                       ),
                     )
@@ -550,7 +569,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 runSpacing: 6,
                 children: _availableCoupons.map((c) {
                   final alreadyApplied = applied.any(
-                    (a) => a.code.toLowerCase() == c.code.toLowerCase(),
+                    (a) => a.toLowerCase() == c.code.toLowerCase(),
                   );
                   return ActionChip(
                     avatar: const Icon(Icons.confirmation_number_outlined,
@@ -762,9 +781,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ),
         title: Text(title, style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
         subtitle: Text(subtitle, style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey)),
+        // ignore: deprecated_member_use
         trailing: Radio<String>(
           value: value,
+          // ignore: deprecated_member_use
           groupValue: _selectedPayment,
+          // ignore: deprecated_member_use
           onChanged: (v) => setState(() => _selectedPayment = v!),
           activeColor: const Color(0xFFF55D2C),
         ),

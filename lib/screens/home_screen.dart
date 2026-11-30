@@ -73,6 +73,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildAppBarTitle() {
+    switch (_navIndex) {
+      case 1:
+        return Text('Customer Support',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18));
+      case 2:
+        return Text('Shop Products',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18));
+      case 3:
+        return Text('My Cart',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18));
+      case 4:
+        return Text('My Profile',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18));
+      default:
+        return const AppLogo();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(

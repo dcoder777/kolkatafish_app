@@ -8,6 +8,10 @@ class SeaProduct {
   final double price;
   final String priceUnit;
   final String weight;
+  final String grossWeight;
+  final String netWeight;
+  final String pieces;
+  final String size;
   final String imageUrl;
   final bool inStock;
   final int? stockQuantity;
@@ -30,6 +34,10 @@ class SeaProduct {
     required this.price,
     required this.priceUnit,
     this.weight = '500 gm',
+    this.grossWeight = '',
+    this.netWeight = '',
+    this.pieces = '',
+    this.size = '',
     this.imageUrl = '',
     this.inStock = true,
     this.stockQuantity,
@@ -51,6 +59,10 @@ class SeaProduct {
         'price': price,
         'priceUnit': priceUnit,
         'weight': weight,
+        'grossWeight': grossWeight,
+        'netWeight': netWeight,
+        'pieces': pieces,
+        'size': size,
         'imageUrl': imageUrl,
         'inStock': inStock,
         if (stockQuantity != null) 'stockQuantity': stockQuantity,
@@ -71,6 +83,10 @@ class SeaProduct {
       price: (json['price'] as num?)?.toDouble() ?? 0,
       priceUnit: json['priceUnit']?.toString() ?? 'Kg',
       weight: json['weight']?.toString() ?? '500 gm',
+      grossWeight: json['grossWeight']?.toString() ?? '',
+      netWeight: json['netWeight']?.toString() ?? '',
+      pieces: json['pieces']?.toString() ?? '',
+      size: json['size']?.toString() ?? '',
       imageUrl: json['imageUrl']?.toString() ?? '',
       inStock: json['inStock'] != false,
       stockQuantity: (json['stockQuantity'] as num?)?.toInt(),
