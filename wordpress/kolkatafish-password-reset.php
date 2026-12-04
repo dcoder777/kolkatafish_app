@@ -71,6 +71,13 @@ add_action('rest_api_init', function () {
         'callback'            => 'kf_rest_order_delivery_handler',
         'permission_callback' => '__return_true',
     ], true);
+
+    // 8. Save Device FCM Push Notification Token
+    register_rest_route('kolkatafish/v1', '/save-fcm-token', [
+        'methods'             => 'POST',
+        'callback'            => 'kf_rest_save_fcm_token_handler',
+        'permission_callback' => '__return_true',
+    ], true);
 });
 
 /**
@@ -435,10 +442,13 @@ function kf_apply_delivery_meta_to_order($order, $date_str, $slot_str) {
         $dmy       = $dt ? $dt->format('d/m/Y') : $date_str;
         $timestamp = $dt ? $dt->setTime(0, 0, 0)->getTimestamp() : strtotime($date_str);
 
+        // Exact KolkataFish checkout & admin delivery column fields
+        $order->update_meta_data('add_delivery_date', $dmy);
+        $order->update_meta_data('_add_delivery_date', $dmy);
+        $order->update_meta_data('_delivery_date', $dmy);
+        $order->update_meta_data('delivery_date', $dmy);
         // Common WooCommerce Delivery Date plugin meta keys
         $order->update_meta_data('Delivery Date', $dmy);
-        $order->update_meta_data('_delivery_date', $ymd);
-        $order->update_meta_data('delivery_date', $ymd);
         $order->update_meta_data('jckwds_date', $dmy);
         $order->update_meta_data('jckwds_date_ymd', $ymd);
         $order->update_meta_data('coderockz_woo_delivery_date_field', $dmy);
@@ -451,6 +461,11 @@ function kf_apply_delivery_meta_to_order($order, $date_str, $slot_str) {
     }
 
     if ($slot_str !== '') {
+        // Exact KolkataFish checkout & admin delivery column slot fields
+        $order->update_meta_data('add_delivery_time', $slot_str);
+        $order->update_meta_data('_add_delivery_time', $slot_str);
+        $order->update_meta_data('_delivery_time', $slot_str);
+        $order->update_meta_data('delivery_time', $slot_str);
         $order->update_meta_data('Time Slot', $slot_str);
         $order->update_meta_data('Delivery Time', $slot_str);
         $order->update_meta_data('_delivery_time_slot', $slot_str);
@@ -506,4 +521,42 @@ function kf_rest_order_delivery_handler(WP_REST_Request $request) {
     kf_apply_delivery_meta_to_order($order, $delivery_date, $delivery_slot);
 
     return new WP_REST_Response(['success' => true, 'message' => 'Delivery meta saved.'], 200);
+}
+
+/**
+ * 8. Store FCM device token for push notifications (user + global broadcast list).
+ */
+function kf_rest_save_fcm_token_handler(WP_REST_Request $request) {
+    $token   = sanitize_text_field((string) $request->get_param('token'));
+    $email   = sanitize_email((string) $request->get_param('email'));
+    $user_id = intval($request->get_param('user_id'));
+
+    if (empty($token)) {
+        return new WP_REST_Response(['success' => false, 'message' => 'Token is required.'], 400);
+    }
+
+    // Store in global device list
+    $all_tokens = get_option('kf_all_fcm_tokens', []);
+    if (!is_array($all_tokens)) {
+        $all_tokens = [];
+    }
+    if (!in_array($token, $all_tokens, true)) {
+        $all_tokens[] = $token;
+        update_option('kf_all_fcm_tokens', array_slice($all_tokens, -2000), false);
+    }
+
+    // Also associate with WordPress user if provided
+    $user = $user_id > 0 ? get_user_by('id', $user_id) : ($email ? get_user_by('email', $email) : null);
+    if ($user) {
+        $user_tokens = get_user_meta($user->ID, 'kf_fcm_tokens', true);
+        if (!is_array($user_tokens)) {
+            $user_tokens = [];
+        }
+        if (!in_array($token, $user_tokens, true)) {
+            $user_tokens[] = $token;
+            update_user_meta($user->ID, 'kf_fcm_tokens', array_slice($user_tokens, -10));
+        }
+    }
+
+    return new WP_REST_Response(['success' => true, 'message' => 'FCM token saved.'], 200);
 }

@@ -79,6 +79,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final updated = await _service.applyCoupon(session, trimmed);
       if (!mounted) return;
       _couponCtrl.clear();
+      context.read<CartProvider>().setCoupon(
+            trimmed,
+            discount: updated.discount,
+          );
       setState(() {
         _totals = updated;
         _applyingCoupon = false;
@@ -100,6 +104,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     try {
       final updated = await _service.removeCoupon(session, code);
       if (!mounted) return;
+      context.read<CartProvider>().removeCoupon();
       setState(() {
         _totals = updated;
         _applyingCoupon = false;
@@ -186,7 +191,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       }
 
       final (firstName, lastName) = _nameParts;
-      final totals = await _service.updateCustomer(
+      var totals = await _service.updateCustomer(
         session,
         firstName: firstName,
         lastName: lastName,
@@ -198,6 +203,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
         email: email,
         phone: widget.phone,
       );
+
+      // Carry over any coupon already applied in Cart / Checkout
+      if (cart.hasCoupon) {
+        try {
+          totals = await _service.applyCoupon(session, cart.appliedCoupon);
+          if (mounted) {
+            cart.setCoupon(cart.appliedCoupon, discount: totals.discount);
+          }
+        } on StoreApiException catch (e) {
+          if (mounted) {
+            cart.removeCoupon();
+            showWarningToast(context, e.message);
+          }
+        } catch (_) {}
+      }
 
       if (!mounted) return;
       setState(() {
@@ -564,28 +584,63 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: _availableCoupons.map((c) {
                   final alreadyApplied = applied.any(
                     (a) => a.toLowerCase() == c.code.toLowerCase(),
                   );
-                  return ActionChip(
-                    avatar: const Icon(Icons.confirmation_number_outlined,
-                        size: 15, color: Color(0xFFF55D2C)),
-                    label: Text(
-                      c.description.isNotEmpty
-                          ? '${c.code.toUpperCase()} • ${c.description}'
-                          : c.code.toUpperCase(),
-                      style: GoogleFonts.poppins(fontSize: 11.5),
+                  final disabled =
+                      alreadyApplied || _preparing || _applyingCoupon || _session == null;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: InkWell(
+                      onTap: disabled ? null : () => _applyCoupon(c.code),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: alreadyApplied
+                              ? Colors.green.shade50
+                              : const Color(0xFFF55D2C).withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: alreadyApplied
+                                ? Colors.green.shade300
+                                : const Color(0xFFF55D2C).withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              alreadyApplied
+                                  ? Icons.check_circle
+                                  : Icons.confirmation_number_outlined,
+                              size: 16,
+                              color: alreadyApplied
+                                  ? Colors.green.shade700
+                                  : const Color(0xFFF55D2C),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                c.description.isNotEmpty
+                                    ? '${c.code.toUpperCase()} • ${c.description}'
+                                    : c.code.toUpperCase(),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5,
+                                  fontWeight: alreadyApplied
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    backgroundColor: alreadyApplied
-                        ? Colors.green.shade50
-                        : const Color(0xFFF55D2C).withValues(alpha: 0.08),
-                    onPressed: (alreadyApplied || _preparing || _applyingCoupon || _session == null)
-                        ? null
-                        : () => _applyCoupon(c.code),
                   );
                 }).toList(),
               ),
@@ -610,7 +665,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: 12),
-              Text('Calculating delivery charge for your address...'),
+              Expanded(
+                child: Text('Calculating delivery charge for your address...'),
+              ),
             ],
           ),
         ),

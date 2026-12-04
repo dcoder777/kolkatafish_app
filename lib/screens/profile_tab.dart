@@ -5,11 +5,13 @@ import '../providers/cart_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/store_api_service.dart';
 import '../utils/toast_helper.dart';
+import 'about_tab.dart';
 import 'contact_tab.dart';
 import 'forgot_password_screen.dart';
 import 'login_screen.dart';
 import 'order_details_screen.dart';
 import 'policy_screen.dart';
+import 'saved_addresses_screen.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -514,8 +516,9 @@ class ProfileTab extends StatelessWidget {
   }
 
   /// Pull the live status for every order the store can identify
-  /// (needs serverId + orderKey + billingEmail).
-  Future<void> _refreshOrderStatuses(BuildContext context) async {
+  /// (needs serverId + orderKey + billingEmail), and prune orders deleted/trashed
+  /// from WooCommerce.
+  Future<void> _refreshOrderStatuses(BuildContext context, {bool silent = false}) async {
     final cart = context.read<CartProvider>();
     final service = StoreApiService();
     final updatable = cart.orders
@@ -524,11 +527,14 @@ class ProfileTab extends StatelessWidget {
         .toList();
 
     if (updatable.isEmpty) {
-      showInfoToast(context, 'No orders can be refreshed from the store yet.');
+      if (!silent) {
+        showInfoToast(context, 'No orders can be refreshed from the store yet.');
+      }
       return;
     }
 
     int updated = 0;
+    int removed = 0;
     for (final order in updatable) {
       try {
         final status = await service.fetchOrderStatus(
@@ -536,24 +542,37 @@ class ProfileTab extends StatelessWidget {
           orderKey: order.orderKey,
           billingEmail: order.billingEmail,
         );
-        if (status.status.isNotEmpty && status.status != order.status) {
+        if (status.status == 'trash') {
+          cart.removeOrder(order.id);
+          removed++;
+        } else if (status.status.isNotEmpty && status.status != order.status) {
           cart.updateOrderStatus(order.id, status: status.status);
           updated++;
+        }
+      } on StoreApiException catch (e) {
+        if (e.statusCode == 404 || e.statusCode == 410) {
+          cart.removeOrder(order.id);
+          removed++;
         }
       } catch (_) {
         // Keep going; other orders may still refresh.
       }
     }
 
-    if (!context.mounted) return;
-    if (updated > 0) {
-      showSuccessToast(context, '$updated order${updated == 1 ? '' : 's'} updated');
+    if (silent || !context.mounted) return;
+    if (removed > 0 || updated > 0) {
+      final parts = <String>[];
+      if (updated > 0) parts.add('$updated updated');
+      if (removed > 0) parts.add('$removed removed');
+      showSuccessToast(context, 'Orders synced: ${parts.join(', ')}');
     } else {
       showInfoToast(context, 'All orders are already up to date.');
     }
   }
 
   void _showOrdersSheet(BuildContext context) {
+    // Sync with WooCommerce automatically when opening the order list
+    _refreshOrderStatuses(context, silent: true);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -776,6 +795,12 @@ class ProfileTab extends StatelessWidget {
         const SizedBox(height: 12),
         _tile(Icons.person_outline, 'Edit Profile',
             onTap: () => _showEditProfileDialog(context)),
+        _tile(Icons.location_on_outlined, 'Saved Addresses',
+            trailing: '${auth.addresses.length}',
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const SavedAddressesScreen()))),
         _tile(Icons.favorite_outline, 'Wishlist', trailing: '${cart.wishlistCount}',
             onTap: () => _showWishlistSheet(context)),
         _tile(Icons.shopping_bag_outlined, 'My Orders', trailing: '${cart.orderCount}',
@@ -786,6 +811,11 @@ class ProfileTab extends StatelessWidget {
         _tile(Icons.help_outline, 'Help Center',
             onTap: () => Navigator.push(
                 context, MaterialPageRoute(builder: (_) => const ContactTab()))),
+        _tile(Icons.storefront_outlined, 'About Us',
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const AboutTab(showAppBar: true)))),
         _tile(Icons.info_outline, 'Privacy Policy',
             onTap: () => Navigator.push(
                 context,

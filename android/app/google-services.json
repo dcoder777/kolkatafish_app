@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "554836450706",
+    "project_id": "kolkatafish-b9e4a",
+    "storage_bucket": "kolkatafish-b9e4a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:554836450706:android:1924775601097ee30b754b",
+        "android_client_info": {
+          "package_name": "com.kolkatafish.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4U8eFTd2DxzWL_XQDIiXg5y6g4jyVjss"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

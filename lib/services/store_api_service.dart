@@ -625,30 +625,60 @@ class StoreApiService {
     return _parseCartTotals(json);
   }
 
-  /// Fetch available coupons from the store (Smart Coupons & public codes).
+  /// Fetch available coupons from the store (`/kolkatafish/v1/coupons` + Smart Coupons).
   Future<List<StoreCoupon>> fetchAvailableCoupons([StoreCartSession? session]) async {
     final Map<String, StoreCoupon> couponMap = {};
 
-    // Standard known active promotions on KolkataFish
-    final defaultCoupons = [
-      const StoreCoupon(
-        code: 'special10',
-        description: 'Get Flat 2% off on orders of ₹999 & above',
-        discountAmount: 2.0,
-      ),
-      const StoreCoupon(
-        code: 'fbkfcs05',
-        description: 'Get Flat 5% off on orders of ₹1499 & above',
-        discountAmount: 5.0,
-      ),
-      const StoreCoupon(
-        code: 'fbkfcs10',
-        description: 'Get Flat 10% off on orders of ₹2199 & above',
-        discountAmount: 10.0,
-      ),
-    ];
-    for (final c in defaultCoupons) {
-      couponMap[c.code.toLowerCase()] = c;
+    // 1. Fetch live active coupons from our WordPress endpoint first
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('https://kolkatafish.com/wp-json/kolkatafish/v1/coupons'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        final list = decoded is Map && decoded['coupons'] is List
+            ? decoded['coupons'] as List
+            : (decoded is List ? decoded : const []);
+        for (final c in list.whereType<Map<String, dynamic>>()) {
+          final code = c['code']?.toString().trim() ?? '';
+          if (code.isNotEmpty) {
+            final amt = double.tryParse(c['amount']?.toString() ?? '') ?? 0.0;
+            final desc = _stripHtml(c['description']?.toString() ?? '');
+            couponMap[code.toLowerCase()] = StoreCoupon(
+              code: code,
+              description: desc,
+              discountAmount: amt,
+            );
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to standard known active promotions if endpoint returned nothing
+    if (couponMap.isEmpty) {
+      final defaultCoupons = [
+        const StoreCoupon(
+          code: 'special02',
+          description: 'Get Flat 2% off on orders of ₹999 & above',
+          discountAmount: 2.0,
+        ),
+        const StoreCoupon(
+          code: 'fbkfcs05',
+          description: 'Get Flat 5% off on orders of ₹1499 & above',
+          discountAmount: 5.0,
+        ),
+        const StoreCoupon(
+          code: 'fbkfcs10',
+          description: 'Get Flat 10% off on orders of ₹2199 & above',
+          discountAmount: 10.0,
+        ),
+      ];
+      for (final c in defaultCoupons) {
+        couponMap[c.code.toLowerCase()] = c;
+      }
     }
 
     // Attempt to read live coupons published in wt_sc_blocks extension
@@ -833,7 +863,10 @@ class StoreApiService {
         .timeout(const Duration(seconds: 25));
 
     if (res.statusCode != 200) {
-      throw StoreApiException('Could not fetch order status (${res.statusCode})');
+      throw StoreApiException(
+        'Could not fetch order status (${res.statusCode})',
+        statusCode: res.statusCode,
+      );
     }
 
     final json = jsonDecode(res.body);
@@ -928,7 +961,8 @@ class StoreCheckoutResult {
 
 class StoreApiException implements Exception {
   final String message;
-  const StoreApiException(this.message);
+  final int? statusCode;
+  const StoreApiException(this.message, {this.statusCode});
 
   @override
   String toString() => 'StoreApiException: $message';

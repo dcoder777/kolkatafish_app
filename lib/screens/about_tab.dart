@@ -1,48 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../data/sea_categories.dart';
+import '../widgets/app_logo.dart';
 
 class AboutTab extends StatelessWidget {
-  const AboutTab({super.key});
+  final bool showAppBar;
+  const AboutTab({super.key, this.showAppBar = false});
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    final content = ListView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(20),
       children: [
         Center(
           child: Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
             decoration: BoxDecoration(
-              color: const Color(0xFFF55D2C).withValues(alpha: 0.1),
-              shape: BoxShape.circle,
+              color: const Color(0xFFF55D2C).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFF55D2C).withValues(alpha: 0.2),
+              ),
             ),
-            child: const Icon(
-              Icons.set_meal,
-              size: 64,
-              color: Color(0xFFF55D2C),
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const AppLogo(height: 32),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 24),
-        Center(
-          child: Text(
-            'KolkataFish',
-            style: GoogleFonts.poppins(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         Center(
           child: Text(
             'Version 1.0.0',
             style: GoogleFonts.poppins(color: Colors.grey),
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
         Card(
           elevation: 0,
           color: Colors.grey.shade50,
@@ -143,6 +148,19 @@ class AboutTab extends StatelessWidget {
         ),
         const SizedBox(height: 40),
       ],
+    );
+
+    if (!showAppBar) return content;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          'About KolkataFish',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+        ),
+        centerTitle: true,
+      ),
+      body: content,
     );
   }
 

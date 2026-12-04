@@ -6,6 +6,7 @@ import '../providers/cart_provider.dart';
 import '../services/store_api_service.dart';
 import '../utils/toast_helper.dart';
 import 'payment_screen.dart';
+import 'saved_addresses_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -57,6 +58,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
       if (auth.userPhone.isNotEmpty && _phoneCtrl.text.isEmpty) {
         _phoneCtrl.text = auth.userPhone;
+      }
+      final defAddr = auth.defaultAddress;
+      if (defAddr != null && _addressCtrl.text.isEmpty) {
+        _addressCtrl.text = defAddr.address;
+        _cityCtrl.text = defAddr.city;
+        _pincodeCtrl.text = defAddr.pincode;
       }
       if (_cityCtrl.text.isEmpty) _cityCtrl.text = 'Kolkata';
       if (_pincodeCtrl.text.isEmpty) _pincodeCtrl.text = '700063';
@@ -452,6 +459,82 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       isRequired: false,
                     ),
                     const SizedBox(height: 10),
+                    Consumer<AuthProvider>(
+                      builder: (_, auth, __) {
+                        if (auth.addresses.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Saved Addresses',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const SavedAddressesScreen(),
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(0, 28),
+                                    foregroundColor: const Color(0xFFF55D2C),
+                                  ),
+                                  child: Text('Manage',
+                                      style: GoogleFonts.poppins(fontSize: 12)),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: auth.addresses.map((addr) {
+                                final isCurrent =
+                                    _addressCtrl.text.trim() == addr.address &&
+                                        _pincodeCtrl.text.trim() == addr.pincode;
+                                return ChoiceChip(
+                                  avatar: Icon(
+                                    addr.label == 'Work'
+                                        ? Icons.work_outline
+                                        : Icons.home_outlined,
+                                    size: 15,
+                                    color: const Color(0xFFF55D2C),
+                                  ),
+                                  label: Text(
+                                    '${addr.label} (${addr.pincode})',
+                                    style: GoogleFonts.poppins(fontSize: 11.5),
+                                  ),
+                                  selected: isCurrent,
+                                  selectedColor: const Color(0xFFF55D2C)
+                                      .withValues(alpha: 0.14),
+                                  onSelected: (_) {
+                                    setState(() {
+                                      _addressCtrl.text = addr.address;
+                                      _cityCtrl.text = addr.city;
+                                      _pincodeCtrl.text = addr.pincode;
+                                    });
+                                    _fetchServerSlots();
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                        );
+                      },
+                    ),
                     _validatedInput(
                       label: 'Address (House/Flat, Street, Landmark) *',
                       ctrl: _addressCtrl,
@@ -546,6 +629,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   'Coupon Discount (${cart.appliedCoupon.toUpperCase()})',
                   '-₹${cart.couponDiscount.toStringAsFixed(0)}',
                   color: Colors.green.shade700,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  child: Text(
+                    'Have a coupon? You can apply it on the next screen (Payment).',
+                    style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey.shade600),
+                  ),
                 ),
               _priceRow('Delivery & handling', 'Calculated at payment'),
               Divider(indent: 16, endIndent: 16, color: Colors.grey.shade300),

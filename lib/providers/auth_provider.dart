@@ -1,6 +1,64 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
+import '../services/push_notification_service.dart';
+
+class SavedAddress {
+  final String id;
+  final String label;
+  final String address;
+  final String city;
+  final String pincode;
+  final bool isDefault;
+
+  const SavedAddress({
+    required this.id,
+    required this.label,
+    required this.address,
+    required this.city,
+    required this.pincode,
+    this.isDefault = false,
+  });
+
+  SavedAddress copyWith({
+    String? id,
+    String? label,
+    String? address,
+    String? city,
+    String? pincode,
+    bool? isDefault,
+  }) {
+    return SavedAddress(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      address: address ?? this.address,
+      city: city ?? this.city,
+      pincode: pincode ?? this.pincode,
+      isDefault: isDefault ?? this.isDefault,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'address': address,
+        'city': city,
+        'pincode': pincode,
+        'isDefault': isDefault,
+      };
+
+  factory SavedAddress.fromJson(Map<String, dynamic> json) {
+    return SavedAddress(
+      id: json['id']?.toString() ?? '',
+      label: json['label']?.toString() ?? 'Home',
+      address: json['address']?.toString() ?? '',
+      city: json['city']?.toString() ?? 'Kolkata',
+      pincode: json['pincode']?.toString() ?? '',
+      isDefault: json['isDefault'] == true,
+    );
+  }
+}
 
 class AuthProvider extends ChangeNotifier {
   static const _keyLoggedIn = 'kf_logged_in';
@@ -9,6 +67,7 @@ class AuthProvider extends ChangeNotifier {
   static const _keyName = 'kf_user_name';
   static const _keyEmail = 'kf_user_email';
   static const _keyPhone = 'kf_user_phone';
+  static const _keyAddresses = 'kf_addresses';
 
   bool _isLoggedIn = false;
   bool _isGuest = false;
@@ -16,6 +75,7 @@ class AuthProvider extends ChangeNotifier {
   String _userName = '';
   String _userEmail = '';
   String _userPhone = '';
+  final List<SavedAddress> _addresses = [];
 
   final AuthService _authService = AuthService();
   late final Future<void> _restoreFuture;
@@ -38,6 +98,22 @@ class AuthProvider extends ChangeNotifier {
     final savedLoggedIn = prefs.getBool(_keyLoggedIn) ?? false;
     _isLoggedIn = savedLoggedIn ||
         (_userName.isNotEmpty && (_userEmail.isNotEmpty || _userPhone.isNotEmpty));
+
+    final addrRaw = prefs.getString(_keyAddresses);
+    _addresses.clear();
+    if (addrRaw != null && addrRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(addrRaw);
+        if (decoded is List) {
+          _addresses.addAll(
+            decoded
+                .whereType<Map<String, dynamic>>()
+                .map(SavedAddress.fromJson)
+                .where((a) => a.address.isNotEmpty),
+          );
+        }
+      } catch (_) {}
+    }
   }
 
   Future<void> ensureRestored() => _restoreFuture;
@@ -63,6 +139,10 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString(_keyName, _userName);
       await prefs.setString(_keyEmail, _userEmail);
       await prefs.setString(_keyPhone, _userPhone);
+      await prefs.setString(
+        _keyAddresses,
+        jsonEncode(_addresses.map((a) => a.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
@@ -73,6 +153,14 @@ class AuthProvider extends ChangeNotifier {
   String get userName => _userName;
   String get userEmail => _userEmail;
   String get userPhone => _userPhone;
+  List<SavedAddress> get addresses => List.unmodifiable(_addresses);
+  SavedAddress? get defaultAddress {
+    if (_addresses.isEmpty) return null;
+    for (final a in _addresses) {
+      if (a.isDefault) return a;
+    }
+    return _addresses.first;
+  }
 
   /// Authenticate against WooCommerce server and update user state if valid.
   Future<AuthResult> loginWithCredentials({
@@ -149,6 +237,10 @@ class AuthProvider extends ChangeNotifier {
       _userPhone = user.phone;
     }
     _persist();
+    PushNotificationService.instance.syncTokenWithServer(
+      email: _userEmail,
+      userId: _userId,
+    );
     notifyListeners();
   }
 
@@ -196,6 +288,51 @@ class AuthProvider extends ChangeNotifier {
   void updateProfile({String? name, String? phone}) {
     if (name != null && name.trim().isNotEmpty) _userName = name.trim();
     if (phone != null) _userPhone = phone.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void addAddress(SavedAddress addr) {
+    final makeDefault = _addresses.isEmpty || addr.isDefault;
+    if (makeDefault) {
+      for (int i = 0; i < _addresses.length; i++) {
+        _addresses[i] = _addresses[i].copyWith(isDefault: false);
+      }
+    }
+    _addresses.add(addr.copyWith(isDefault: makeDefault));
+    _persist();
+    notifyListeners();
+  }
+
+  void updateAddress(SavedAddress updated) {
+    final idx = _addresses.indexWhere((a) => a.id == updated.id);
+    if (idx == -1) return;
+    if (updated.isDefault) {
+      for (int i = 0; i < _addresses.length; i++) {
+        _addresses[i] = _addresses[i].copyWith(isDefault: false);
+      }
+    }
+    _addresses[idx] = updated;
+    if (!_addresses.any((a) => a.isDefault) && _addresses.isNotEmpty) {
+      _addresses[0] = _addresses[0].copyWith(isDefault: true);
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void removeAddress(String id) {
+    _addresses.removeWhere((a) => a.id == id);
+    if (_addresses.isNotEmpty && !_addresses.any((a) => a.isDefault)) {
+      _addresses[0] = _addresses[0].copyWith(isDefault: true);
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void setDefaultAddress(String id) {
+    for (int i = 0; i < _addresses.length; i++) {
+      _addresses[i] = _addresses[i].copyWith(isDefault: _addresses[i].id == id);
+    }
     _persist();
     notifyListeners();
   }

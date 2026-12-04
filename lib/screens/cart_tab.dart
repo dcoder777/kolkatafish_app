@@ -21,6 +21,7 @@ class _CartTabState extends State<CartTab> {
   final TextEditingController _couponCtrl = TextEditingController();
   final StoreApiService _storeService = StoreApiService();
   List<StoreCoupon> _availableCoupons = [];
+  bool _applyingCoupon = false;
 
   @override
   void initState() {
@@ -46,7 +47,8 @@ class _CartTabState extends State<CartTab> {
     } catch (_) {}
   }
 
-  void _applyCouponCode(BuildContext context, String rawCode) {
+  Future<void> _applyCouponCode(BuildContext context, String rawCode) async {
+    if (_applyingCoupon) return;
     final code = rawCode.trim().toLowerCase();
     if (code.isEmpty) {
       showWarningToast(context, 'Please enter a coupon code.');
@@ -54,44 +56,43 @@ class _CartTabState extends State<CartTab> {
     }
 
     final cart = context.read<CartProvider>();
-    final total = cart.cartTotal;
-
-    double discount = 0.0;
-    String description = '';
-
-    if (code == 'special10') {
-      if (total < 999) {
-        showErrorToast(context, 'Minimum order of ₹999 required for special10.');
-        return;
-      }
-      discount = (total * 0.02).roundToDouble();
-      description = 'Flat 2% off';
-    } else if (code == 'fbkfcs05') {
-      if (total < 1499) {
-        showErrorToast(context, 'Minimum order of ₹1499 required for fbkfcs05.');
-        return;
-      }
-      discount = (total * 0.05).roundToDouble();
-      description = 'Flat 5% off';
-    } else if (code == 'fbkfcs10') {
-      if (total < 2199) {
-        showErrorToast(context, 'Minimum order of ₹2199 required for fbkfcs10.');
-        return;
-      }
-      discount = (total * 0.10).roundToDouble();
-      description = 'Flat 10% off';
-    } else {
-      // Default 5% promo code if matches any store coupon
-      discount = (total * 0.05).roundToDouble();
-      description = 'Store promotional discount';
+    if (cart.hasFallbackItems) {
+      showErrorToast(context, 'Coupons cannot be verified for offline items.');
+      return;
     }
 
-    if (discount <= 0) discount = 20.0;
+    setState(() => _applyingCoupon = true);
+    try {
+      final session = await _storeService.createCart();
+      for (final entry in cart.cartEntries) {
+        final productId = int.tryParse(entry.product.id);
+        if (productId != null) {
+          await _storeService.addToCart(session, productId, quantity: entry.quantity);
+        }
+      }
+      final totals = await _storeService.applyCoupon(session, code);
+      if (!context.mounted) return;
 
-    cart.setCoupon(code, discount: discount, description: description);
-    _couponCtrl.clear();
-    FocusScope.of(context).unfocus();
-    showSuccessToast(context, 'Coupon "$code" applied successfully! Saved ₹${discount.toStringAsFixed(0)}');
+      final matched = _availableCoupons.where((c) => c.code.toLowerCase() == code);
+      final description = matched.isNotEmpty ? matched.first.description : '';
+
+      cart.setCoupon(code, discount: totals.discount, description: description);
+      _couponCtrl.clear();
+      FocusScope.of(context).unfocus();
+      setState(() => _applyingCoupon = false);
+      showSuccessToast(
+        context,
+        'Coupon "${code.toUpperCase()}" applied! Saved ₹${totals.discount.toStringAsFixed(0)}',
+      );
+    } on StoreApiException catch (e) {
+      if (!context.mounted) return;
+      setState(() => _applyingCoupon = false);
+      showErrorToast(context, e.message);
+    } catch (_) {
+      if (!context.mounted) return;
+      setState(() => _applyingCoupon = false);
+      showErrorToast(context, 'Could not verify coupon with store. Please try again.');
+    }
   }
 
   @override
@@ -117,9 +118,14 @@ class _CartTabState extends State<CartTab> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(12),
+          child: RefreshIndicator(
+            color: const Color(0xFFF55D2C),
+            onRefresh: _loadCoupons,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.all(12),
             children: [
               // Product items
               ...cart.cartEntries.map((entry) {
@@ -358,14 +364,25 @@ class _CartTabState extends State<CartTab> {
                           ),
                           const SizedBox(width: 8),
                           ElevatedButton(
-                            onPressed: () => _applyCouponCode(context, _couponCtrl.text),
+                            onPressed: _applyingCoupon
+                                ? null
+                                : () => _applyCouponCode(context, _couponCtrl.text),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFFF55D2C),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            child: Text('Apply', style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
+                            child: _applyingCoupon
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text('Apply', style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),
@@ -415,6 +432,7 @@ class _CartTabState extends State<CartTab> {
 
               const SizedBox(height: 16),
             ],
+          ),
           ),
         ),
 

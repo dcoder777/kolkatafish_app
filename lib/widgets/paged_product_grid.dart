@@ -79,6 +79,20 @@ class _PagedProductGridState extends State<PagedProductGrid> {
     }
   }
 
+  Future<void> _refresh() async {
+    if (_loading) return;
+    setState(() {
+      _items.clear();
+      _page = 1;
+      _total = 0;
+      _totalPages = 1;
+      _failed = false;
+      _staticMode = false;
+      _lastOffset = 0;
+    });
+    await _load();
+  }
+
   Future<void> _load() async {
     if (_loading || !_hasMore) return;
     setState(() {
@@ -171,29 +185,35 @@ class _PagedProductGridState extends State<PagedProductGrid> {
             ),
           ),
         Expanded(
-          child: GridView.builder(
-            controller: _scrollController,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(12),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.58,
-            ),
-            itemCount: _items.length,
-            itemBuilder: (context, index) {
-              final product = _items[index];
-              return ProductCard(
-                product: product,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ProductDetailScreen(product: product),
+          child: RefreshIndicator(
+            color: const Color(0xFFF55D2C),
+            onRefresh: _refresh,
+            child: GridView.builder(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.all(12),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 0.58,
+              ),
+              itemCount: _items.length,
+              itemBuilder: (context, index) {
+                final product = _items[index];
+                return ProductCard(
+                  product: product,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ProductDetailScreen(product: product),
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         _footer(),

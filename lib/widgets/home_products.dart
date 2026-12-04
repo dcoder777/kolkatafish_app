@@ -12,10 +12,10 @@ class HomeProducts extends StatefulWidget {
   const HomeProducts({super.key});
 
   @override
-  State<HomeProducts> createState() => _HomeProductsState();
+  State<HomeProducts> createState() => HomeProductsState();
 }
 
-class _HomeProductsState extends State<HomeProducts> {
+class HomeProductsState extends State<HomeProducts> {
   static const int _count = 10;
 
   final StoreApiService _service = StoreApiService();
@@ -27,6 +27,8 @@ class _HomeProductsState extends State<HomeProducts> {
     super.initState();
     _load();
   }
+
+  Future<void> refresh() => _load();
 
   @override
   void dispose() {

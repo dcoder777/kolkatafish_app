@@ -25,6 +25,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _navIndex = 0;
+  final GlobalKey<HomeProductsState> _homeProductsKey =
+      GlobalKey<HomeProductsState>();
   final List<GlobalKey<NavigatorState>> _navKeys = List.generate(
     5,
     (_) => GlobalKey<NavigatorState>(),
@@ -197,10 +199,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _refreshHome() async {
+    await _homeProductsKey.currentState?.refresh();
+  }
+
   Widget _buildHomeContent(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
+    return RefreshIndicator(
+      color: const Color(0xFFF55D2C),
+      onRefresh: _refreshHome,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const HeroBanner(),
@@ -306,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          const HomeProducts(),
+          HomeProducts(key: _homeProductsKey),
           const SizedBox(height: 16),
           Center(
             child: OutlinedButton(
@@ -332,6 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 24),
           _buildFooter(context),
         ],
+      ),
       ),
     );
   }

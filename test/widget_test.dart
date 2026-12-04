@@ -61,4 +61,32 @@ void main() {
     expect(err, contains('Only 2 pack(s)'));
     expect(cart.getQuantity(pabda), 2);
   });
+
+  test('AuthProvider manages multiple saved addresses and defaults', () {
+    final auth = AuthProvider();
+    auth.addAddress(const SavedAddress(
+      id: '1',
+      label: 'Home',
+      address: '12 Lake Road',
+      city: 'Kolkata',
+      pincode: '700029',
+    ));
+    auth.addAddress(const SavedAddress(
+      id: '2',
+      label: 'Work',
+      address: '45 Salt Lake Sector V',
+      city: 'Kolkata',
+      pincode: '700091',
+    ));
+
+    expect(auth.addresses.length, 2);
+    expect(auth.defaultAddress?.id, '1');
+
+    auth.setDefaultAddress('2');
+    expect(auth.defaultAddress?.id, '2');
+
+    auth.removeAddress('2');
+    expect(auth.addresses.length, 1);
+    expect(auth.defaultAddress?.id, '1');
+  });
 }

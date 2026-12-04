@@ -6,11 +6,13 @@ import 'providers/cart_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/connectivity_provider.dart';
 import 'screens/splash_screen.dart';
+import 'services/push_notification_service.dart';
 import 'widgets/connectivity_listener.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await PushNotificationService.instance.init();
 
   runApp(
     MultiProvider(

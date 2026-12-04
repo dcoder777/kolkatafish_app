@@ -44,6 +44,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         billingEmail: order.billingEmail,
       );
       if (!mounted) return;
+      if (status.status == 'trash') {
+        context.read<CartProvider>().removeOrder(order.id);
+        showInfoToast(context, 'This order was deleted from the store.');
+        Navigator.pop(context);
+        return;
+      }
       if (status.status.isEmpty) {
         showErrorToast(context, 'The store did not return a status for this order.');
         return;
@@ -52,7 +58,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       showSuccessToast(context, 'Order status updated to ${status.status.toUpperCase()}');
       setState(() {});
     } on StoreApiException catch (e) {
-      if (mounted) showErrorToast(context, e.message);
+      if (!mounted) return;
+      if (e.statusCode == 404 || e.statusCode == 410) {
+        context.read<CartProvider>().removeOrder(order.id);
+        showInfoToast(context, 'This order was deleted from the store.');
+        Navigator.pop(context);
+        return;
+      }
+      showErrorToast(context, e.message);
     } catch (_) {
       if (mounted) showErrorToast(context, 'Could not reach the store right now.');
     } finally {

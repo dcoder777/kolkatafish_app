@@ -302,6 +302,16 @@ class CartProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Remove a locally cached order (e.g. when deleted/trashed in WooCommerce).
+  void removeOrder(String orderId) {
+    final before = _orders.length;
+    _orders.removeWhere((o) => o.id == orderId);
+    if (_orders.length != before) {
+      _saveOrders();
+      notifyListeners();
+    }
+  }
+
   /// True when any cart item came from the bundled offline catalogue and
   /// must not be sent to the live store checkout.
   bool get hasFallbackItems => _cartItems.any((c) => c.product.isFallback);

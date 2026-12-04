@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../widgets/app_logo.dart';
 
 class ContactTab extends StatelessWidget {
   final bool hideAppBar;
@@ -16,61 +17,95 @@ class ContactTab extends StatelessWidget {
       children: [
         Center(
           child: Container(
-            padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF55D2C).withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.set_meal,
-                size: 64,
-                color: Color(0xFFF55D2C),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF55D2C).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFF55D2C).withValues(alpha: 0.2),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Get in Touch',
-            style: GoogleFonts.poppins(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const AppLogo(height: 30),
+              ],
             ),
-            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Have questions? We\'d love to hear from you.',
-            style: GoogleFonts.poppins(
-              fontSize: 14,
-              color: Colors.grey,
-            ),
-            textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Customer Support',
+          style: GoogleFonts.poppins(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
           ),
-          const SizedBox(height: 32),
-          _contactCard(
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Have questions about your order or delivery slot? Reach out to us anytime.',
+          style: GoogleFonts.poppins(
+            fontSize: 13.5,
+            color: Colors.grey.shade600,
+          ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        _contactCard(
+          theme,
+          Icons.headset_mic_outlined,
+          'Call Support (9 AM – 8 PM)',
+          '+91 8348043021',
+          line2: '+91 7044476224',
+          phone1: '+91 8348043021',
+          phone2: '+91 7044476224',
+        ),
+        const SizedBox(height: 12),
+        InkWell(
+          onTap: () => launchUrl(
+            Uri.parse('mailto:info@kolkatafish.com'),
+            mode: LaunchMode.externalApplication,
+          ),
+          borderRadius: BorderRadius.circular(12),
+          child: _contactCard(
             theme,
-            Icons.headset_mic_outlined,
-            'Support',
-            '+91 8348043021',
-            line2: '+91 7044476224',
-            phone1: '+91 8348043021',
-            phone2: '+91 7044476224',
-          ),
-          const SizedBox(height: 12),
-          _contactCard(
-            theme,
-            Icons.email,
+            Icons.email_outlined,
             'Email Us',
             'info@kolkatafish.com',
           ),
-          const SizedBox(height: 12),
-          _contactCard(
-            theme,
-            Icons.location_on,
-            'Visit Us',
-            '69, Dhakuria east road, kolkata 700078',
+        ),
+        const SizedBox(height: 12),
+        InkWell(
+          onTap: () => launchUrl(
+            Uri.parse('https://kolkatafish.com'),
+            mode: LaunchMode.externalApplication,
           ),
-        ],
+          borderRadius: BorderRadius.circular(12),
+          child: _contactCard(
+            theme,
+            Icons.language,
+            'Website',
+            'https://kolkatafish.com',
+          ),
+        ),
+        const SizedBox(height: 12),
+        _contactCard(
+          theme,
+          Icons.location_on_outlined,
+          'Store Address',
+          '69, Dhakuria East Road, Kolkata 700078',
+        ),
+      ],
       );
 
     if (hideAppBar) {
