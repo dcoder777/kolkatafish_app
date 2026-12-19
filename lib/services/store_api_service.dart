@@ -73,6 +73,39 @@ class StoreApiService {
     );
   }
 
+  /// Fetch a single live product by WooCommerce product ID.
+  Future<SeaProduct?> fetchProductById(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return null;
+
+    final uri = Uri.parse('$_base/products/$trimmed');
+    final res = await _client
+        .get(uri, headers: {'User-Agent': 'KolkataFish/1.0'})
+        .timeout(const Duration(seconds: 15));
+
+    if (res.statusCode != 200) return null;
+
+    final decoded = jsonDecode(res.body);
+    if (decoded is! Map<String, dynamic>) return null;
+
+    String categoryName = '';
+    final categories = decoded['categories'];
+    if (categories is List && categories.isNotEmpty && categories.first is Map) {
+      final slug = (categories.first['slug'] ?? '').toString();
+      for (final entry in categorySlugs.entries) {
+        if (entry.value == slug) {
+          categoryName = entry.key;
+          break;
+        }
+      }
+      if (categoryName.isEmpty) {
+        categoryName = _decodeEntities((categories.first['name'] ?? '').toString());
+      }
+    }
+
+    return _mapProduct(decoded, categoryName);
+  }
+
   Future<StorePage> _fetchPage(
     Map<String, String> query, {
     required String categoryName,

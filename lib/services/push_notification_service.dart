@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart';
+import '../screens/product_detail_screen.dart';
 import '../widgets/modern_toast.dart';
+import 'store_api_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -22,6 +25,9 @@ class PushNotificationService {
 
   bool _initialized = false;
   String? _token;
+  String? _lastEmail;
+  int? _lastUserId;
+  final StoreApiService _storeApi = StoreApiService();
 
   String? get token => _token;
 
@@ -46,6 +52,9 @@ class PushNotificationService {
 
       await messaging.subscribeToTopic('all');
       _token = await messaging.getToken();
+      if (_token != null && _token!.isNotEmpty) {
+        syncTokenWithServer();
+      }
 
       messaging.onTokenRefresh.listen((newToken) {
         _token = newToken;
@@ -53,6 +62,16 @@ class PushNotificationService {
       });
 
       FirebaseMessaging.onMessage.listen(_showForegroundNotification);
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageTap);
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null) {
+        Future<void>.delayed(
+          const Duration(milliseconds: 1200),
+          () => _handleMessageTap(initialMessage),
+        );
+      }
+
       _initialized = true;
     } catch (_) {
       // Safe fallback when google-services.json is not yet present or in tests.
@@ -73,9 +92,33 @@ class PushNotificationService {
     );
   }
 
+  Future<void> _handleMessageTap(RemoteMessage message) async {
+    final type = message.data['type']?.toString() ?? '';
+    final productId = message.data['product_id']?.toString() ?? '';
+    if (type != 'stock_available' || productId.isEmpty) return;
+
+    final navigator = KolkataFishApp.navigatorKey.currentState;
+    if (navigator == null) return;
+
+    try {
+      final product = await _storeApi.fetchProductById(productId);
+      if (product == null) return;
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => ProductDetailScreen(product: product),
+        ),
+      );
+    } catch (_) {}
+  }
+
   Future<void> syncTokenWithServer({String? email, int? userId}) async {
+    if (email != null && email.isNotEmpty) _lastEmail = email;
+    if (userId != null) _lastUserId = userId;
+
     final tok = _token;
     if (tok == null || tok.isEmpty) return;
+    final resolvedEmail = _lastEmail;
+    final resolvedUserId = _lastUserId;
     try {
       await http
           .post(
@@ -86,8 +129,9 @@ class PushNotificationService {
             },
             body: jsonEncode({
               'token': tok,
-              if (email != null && email.isNotEmpty) 'email': email,
-              if (userId != null) 'user_id': userId,
+              if (resolvedEmail != null && resolvedEmail.isNotEmpty)
+                'email': resolvedEmail,
+              if (resolvedUserId != null) 'user_id': resolvedUserId,
               'platform': 'android',
             }),
           )
