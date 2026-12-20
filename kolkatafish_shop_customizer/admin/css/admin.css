@@ -1,0 +1,188 @@
+.kolkatafish-rule-form .form-table th {
+	width: 200px;
+}
+
+.kolkatafish-rule-form .form-table td input.regular-text,
+.kolkatafish-rule-form .form-table td select.regular-text {
+	width: 25em;
+}
+
+.kolkatafish-rule-form .required {
+	color: #d63638;
+}
+
+.wp-list-table .status-enabled {
+	color: #00a32a;
+	font-weight: 600;
+}
+
+.wp-list-table .status-disabled {
+	color: #d63638;
+	font-weight: 600;
+}
+
+.wp-list-table .row-actions .button-small {
+	margin-right: 4px;
+}
+
+.nav-tab-wrapper {
+	margin-bottom: 20px;
+}
+
+.kolkatafish-popup-overlay *,
+.kolkatafish-pincode-checker * {
+	box-sizing: border-box;
+}
+.kolkatafish-popup-btn {
+	background: #0a0a0a;
+	color: #fff;
+	border: none;
+	padding: 8px 20px;
+	cursor: pointer;
+}
+
+.kolkatafish-order-toggle {
+	background: #f0f0f1;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	cursor: pointer;
+	padding: 4px 10px;
+	margin-right: 8px;
+	vertical-align: middle;
+	font-size: 14px;
+	line-height: 1;
+	color: #3c434a;
+	outline: none;
+	transition: background 0.15s, color 0.15s;
+	min-width: 32px;
+	text-align: center;
+	font-weight: 700;
+}
+
+.kolkatafish-order-toggle:hover {
+	background: #dcdcde;
+	color: #000;
+}
+
+.kolkatafish-order-toggle.open {
+	background: #c6e1c6;
+	color: #1e7e34;
+}
+
+.kolkatafish-items-hidden {
+	display: none;
+}
+
+.kolkatafish-order-row td:first-child {
+	white-space: nowrap;
+}
+
+.kolkatafish-items-table {
+	width: 100%;
+	border-collapse: collapse;
+	background: #f0f0f1;
+}
+
+.kolkatafish-items-table th {
+	padding: 8px 12px;
+	text-align: left;
+	font-weight: 600;
+	font-size: 12px;
+	color: #50575e;
+	border-bottom: 1px solid #c3c4c7;
+}
+
+.kolkatafish-items-table th:nth-child(3),
+.kolkatafish-items-table th:nth-child(4) {
+	text-align: center;
+}
+
+.kolkatafish-items-table td {
+	padding: 6px 12px;
+	font-size: 13px;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.kolkatafish-items-table td:nth-child(3),
+.kolkatafish-items-table td:nth-child(4) {
+	text-align: center;
+}
+
+.kolkatafish-items-table tr:last-child td {
+	border-bottom: none;
+}
+
+.kolkatafish-order-status {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 3px;
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: capitalize;
+}
+
+.kolkatafish-order-status.status-completed {
+	background: #c6e1c6;
+	color: #2a5c2a;
+}
+
+.kolkatafish-order-status.status-processing {
+	background: #c8d7e1;
+	color: #2c4a63;
+}
+
+.kolkatafish-order-status.status-on-hold {
+	background: #f5e6c8;
+	color: #6b4f1a;
+}
+
+.kolkatafish-order-status.status-pending-payment {
+	background: #f0f0f1;
+	color: #50575e;
+}
+
+
+/* WooCommerce Order List Action Icon for Thermal Print */
+.wc-action-button-kolkatafish_thermal_print,
+.wc-action-button-kolkatafish-thermal-print,
+.kolkatafish_thermal_print,
+.kolkatafish-thermal-print {
+	display: inline-block !important;
+	position: relative !important;
+}
+
+.wc-action-button-kolkatafish_thermal_print::after,
+.wc-action-button-kolkatafish-thermal-print::after,
+.kolkatafish_thermal_print::after,
+.kolkatafish-thermal-print::after {
+	font-family: dashicons !important;
+	content: "\f510" !important;
+	speak: never !important;
+	font-weight: 400 !important;
+	font-style: normal !important;
+	font-variant: normal !important;
+	text-transform: none !important;
+	line-height: 1.85 !important;
+	font-size: 16px !important;
+	-webkit-font-smoothing: antialiased;
+	margin: 0 !important;
+	text-indent: 0 !important;
+	position: absolute !important;
+	top: 0 !important;
+	left: 0 !important;
+	width: 100% !important;
+	height: 100% !important;
+	text-align: center !important;
+}
+
+/* Order Edit Meta Box Print Button */
+.kolkatafish-thermal-print-popup.button-primary {
+	background: #0071a1;
+	border-color: #0071a1;
+	color: #ffffff;
+}
+.kolkatafish-thermal-print-popup.button-primary:hover {
+	background: #005177;
+	border-color: #005177;
+	color: #ffffff;
+}
