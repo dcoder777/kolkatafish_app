@@ -19,6 +19,7 @@ class SeaProduct {
   final bool isNew;
   final bool isSale;
   final double rating;
+  final List<String> availableSlots;
 
   /// True for bundled/offline catalogue entries. These are display-only:
   /// their ids and prices are NOT real WooCommerce products and must never
@@ -45,8 +46,24 @@ class SeaProduct {
     this.isNew = false,
     this.isSale = false,
     this.rating = 0,
+    this.availableSlots = const [],
     this.isFallback = false,
   });
+
+  /// Returns a new list with all in-stock products placed before out-of-stock
+  /// products while preserving the relative order within each group.
+  static List<SeaProduct> sortInStockFirst(List<SeaProduct> items) {
+    final inStock = <SeaProduct>[];
+    final outOfStock = <SeaProduct>[];
+    for (final item in items) {
+      if (item.inStock) {
+        inStock.add(item);
+      } else {
+        outOfStock.add(item);
+      }
+    }
+    return [...inStock, ...outOfStock];
+  }
 
   String get formattedPrice => '₹${price.toStringAsFixed(0)} / $priceUnit';
 
@@ -70,6 +87,7 @@ class SeaProduct {
         'isNew': isNew,
         'isSale': isSale,
         'rating': rating,
+        'availableSlots': availableSlots,
         'isFallback': isFallback,
       };
 
@@ -94,6 +112,9 @@ class SeaProduct {
       isNew: json['isNew'] == true,
       isSale: json['isSale'] == true,
       rating: (json['rating'] as num?)?.toDouble() ?? 0,
+      availableSlots: (json['availableSlots'] is List)
+          ? (json['availableSlots'] as List).map((e) => e.toString()).toList()
+          : const [],
       isFallback: json['isFallback'] == true,
     );
   }

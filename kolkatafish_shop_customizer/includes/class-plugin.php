@@ -108,6 +108,13 @@ final class Plugin {
 	public $push_notifications;
 
 	/**
+	 * Freezer_Date instance.
+	 *
+	 * @var Freezer_Date
+	 */
+	public $freezer_date;
+
+	/**
 	 * Get singleton instance.
 	 *
 	 * @return Plugin
@@ -147,6 +154,7 @@ final class Plugin {
 		$this->staff_role        = new Staff_Role( $this->helper );
 		$this->assets           = new Assets( $this->helper );
 		$this->push_notifications = new Push_Notifications();
+		$this->freezer_date       = new Freezer_Date();
 	}
 
 	/**
@@ -165,6 +173,7 @@ final class Plugin {
 		$this->checkout->register_hooks();
 		$this->assets->register_hooks();
 		$this->push_notifications->register_hooks();
+		$this->freezer_date->register_hooks();
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_shortcode( 'delivery_pincode_checker', array( $this, 'render_pincode_checker_shortcode' ) );

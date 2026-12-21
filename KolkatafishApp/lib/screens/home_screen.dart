@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/cart_provider.dart';
+import '../providers/notification_provider.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/hero_banner.dart';
 import '../widgets/trust_badges.dart';
@@ -15,6 +16,7 @@ import 'profile_tab.dart';
 import 'contact_tab.dart';
 import 'search_screen.dart';
 import 'category_screen.dart';
+import 'notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,7 +25,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _navIndex = 0;
   final GlobalKey<HomeProductsState> _homeProductsKey =
       GlobalKey<HomeProductsState>();
@@ -31,6 +33,25 @@ class _HomeScreenState extends State<HomeScreen> {
     5,
     (_) => GlobalKey<NavigatorState>(),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<NotificationProvider>().reloadFromPrefs();
+    }
+  }
 
   void _onNavTap(int index) {
     if (index == _navIndex) {
@@ -43,6 +64,54 @@ class _HomeScreenState extends State<HomeScreen> {
 
   AppBar _buildTabAppBar(BuildContext tabContext) {
     return AppBar(
+      leading: IconButton(
+        tooltip: 'Notifications',
+        icon: Consumer<NotificationProvider>(
+          builder: (_, notifier, __) {
+            final unread = notifier.unreadCount;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_outlined),
+                if (unread > 0)
+                  Positioned(
+                    right: -6,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          unread > 99 ? '99+' : '$unread',
+                          style: GoogleFonts.poppins(
+                            fontSize: 9,
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        onPressed: () => Navigator.push(
+          tabContext,
+          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        ),
+      ),
       title: const AppLogo(),
       actions: [
         IconButton(

@@ -146,6 +146,16 @@ $message  = isset( $_GET['message'] ) ? sanitize_key( wp_unslash( $_GET['message
 				</td>
 			</tr>
 			<tr>
+				<th scope="row"><?php esc_html_e( 'Show Customer Note in Order List', 'kolkatafish-shop-customizer' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="show_customer_note_order_list" value="yes" <?php checked( $settings['show_customer_note_order_list'] ?? 'no', 'yes' ); ?> />
+						<?php esc_html_e( 'Display a Customer Note column in the main WooCommerce orders list table.', 'kolkatafish-shop-customizer' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Supports both WooCommerce High-Performance Order Storage (HPOS) and legacy orders list.', 'kolkatafish-shop-customizer' ); ?></p>
+				</td>
+			</tr>
+			<tr>
 				<td colspan="2">
 					<hr style="margin: 30px 0 20px; border: 0; border-top: 1px solid #c3c4c7;" />
 					<h3 style="margin: 0 0 8px; font-size: 1.3em;"><?php esc_html_e( 'Thermal Invoice Printing (80mm)', 'kolkatafish-shop-customizer' ); ?></h3>

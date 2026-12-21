@@ -116,6 +116,10 @@ class _PagedProductGridState extends State<PagedProductGrid> {
       if (!mounted) return;
       setState(() {
         _items.addAll(result.items);
+        final sorted = SeaProduct.sortInStockFirst(_items);
+        _items
+          ..clear()
+          ..addAll(sorted);
         _total = result.total;
         _totalPages = result.totalPages < 1 ? 1 : result.totalPages;
         _page += 1;
@@ -136,7 +140,7 @@ class _PagedProductGridState extends State<PagedProductGrid> {
 
   void _useFallback() {
     _staticMode = true;
-    _items.addAll(widget.fallbackItems);
+    _items.addAll(SeaProduct.sortInStockFirst(widget.fallbackItems));
     _total = _items.length;
     _totalPages = 1;
     _page = 2;
@@ -198,7 +202,7 @@ class _PagedProductGridState extends State<PagedProductGrid> {
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 0.58,
+                childAspectRatio: 0.54,
               ),
               itemCount: _items.length,
               itemBuilder: (context, index) {

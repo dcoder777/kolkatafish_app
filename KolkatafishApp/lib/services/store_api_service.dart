@@ -23,6 +23,13 @@ class StorePage {
 /// when the network is unavailable.
 class StoreApiService {
   static const String _base = 'https://kolkatafish.com/wp-json/wc/store/v1';
+  static const String _productSlotsUrl =
+      'https://kolkatafish.com/wp-json/kolkatafish-sc/v1/product-slots';
+
+  static List<String> _cachedDefaultSlots = const [];
+  static Map<String, List<String>> _cachedProductSlots = const {};
+  static DateTime? _productSlotsFetchedAt;
+  static const Duration _productSlotsCacheTtl = Duration(minutes: 5);
 
   /// Display name -> WooCommerce category slug.
   static const Map<String, String> categorySlugs = {
@@ -73,10 +80,70 @@ class StoreApiService {
     );
   }
 
+  Future<void> _ensureProductSlotsLoaded({bool forceRefresh = false}) async {
+    final last = _productSlotsFetchedAt;
+    if (!forceRefresh &&
+        last != null &&
+        DateTime.now().difference(last) < _productSlotsCacheTtl &&
+        (_cachedDefaultSlots.isNotEmpty || _cachedProductSlots.isNotEmpty)) {
+      return;
+    }
+
+    try {
+      final res = await _client
+          .get(
+            Uri.parse(_productSlotsUrl),
+            headers: {'User-Agent': 'KolkataFish/1.0'},
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode != 200) return;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) return;
+
+      final defaults = <String>[];
+      if (decoded['default_slots'] is List) {
+        for (final s in decoded['default_slots'] as List) {
+          final label = s.toString().trim();
+          if (label.isNotEmpty) defaults.add(label);
+        }
+      }
+
+      final productMap = <String, List<String>>{};
+      if (decoded['products'] is Map) {
+        (decoded['products'] as Map).forEach((key, value) {
+          if (value is List) {
+            final labels = value
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            if (labels.isNotEmpty) {
+              productMap[key.toString()] = labels;
+            }
+          }
+        });
+      }
+
+      _cachedDefaultSlots = defaults;
+      _cachedProductSlots = productMap;
+      _productSlotsFetchedAt = DateTime.now();
+    } catch (_) {
+      // Keep existing cache or empty defaults when unreachable.
+    }
+  }
+
+  List<String> _slotsForProductId(String id) {
+    final specific = _cachedProductSlots[id];
+    if (specific != null && specific.isNotEmpty) return specific;
+    return _cachedDefaultSlots;
+  }
+
   /// Fetch a single live product by WooCommerce product ID.
   Future<SeaProduct?> fetchProductById(String id) async {
     final trimmed = id.trim();
     if (trimmed.isEmpty) return null;
+
+    await _ensureProductSlotsLoaded();
 
     final uri = Uri.parse('$_base/products/$trimmed');
     final res = await _client
@@ -112,9 +179,13 @@ class StoreApiService {
   }) async {
     final uri = Uri.parse('$_base/products').replace(queryParameters: query);
 
-    final res = await _client
-        .get(uri, headers: {'User-Agent': 'KolkataFish/1.0'})
-        .timeout(const Duration(seconds: 25));
+    final results = await Future.wait([
+      _client
+          .get(uri, headers: {'User-Agent': 'KolkataFish/1.0'})
+          .timeout(const Duration(seconds: 25)),
+      _ensureProductSlotsLoaded(),
+    ]);
+    final res = results.first as http.Response;
 
     if (res.statusCode != 200) {
       throw StoreApiException('Failed to load products (${res.statusCode})');
@@ -123,10 +194,12 @@ class StoreApiService {
     final decoded = jsonDecode(res.body);
     final list = decoded is List ? decoded : const [];
 
-    final items = list
-        .whereType<Map<String, dynamic>>()
-        .map((json) => _mapProduct(json, categoryName))
-        .toList();
+    final items = SeaProduct.sortInStockFirst(
+      list
+          .whereType<Map<String, dynamic>>()
+          .map((json) => _mapProduct(json, categoryName))
+          .toList(),
+    );
 
     final total = int.tryParse(res.headers['x-wp-total'] ?? '') ?? items.length;
     final totalPages =
@@ -182,6 +255,7 @@ class StoreApiService {
       isNew: false,
       isSale: (json['on_sale'] == true) || (sale > 0 && sale < regular),
       rating: double.tryParse(json['average_rating']?.toString() ?? '') ?? 0,
+      availableSlots: _slotsForProductId(json['id'].toString()),
     );
   }
 

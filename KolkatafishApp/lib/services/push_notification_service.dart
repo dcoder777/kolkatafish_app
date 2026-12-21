@@ -5,14 +5,39 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart';
+import '../providers/notification_provider.dart';
 import '../screens/product_detail_screen.dart';
 import '../widgets/modern_toast.dart';
 import 'store_api_service.dart';
+
+AppNotification? _toAppNotification(RemoteMessage message) {
+  final notification = message.notification;
+  final title = notification?.title ?? message.data['title']?.toString() ?? '';
+  final body = notification?.body ?? message.data['body']?.toString() ?? '';
+  if (title.isEmpty && body.isEmpty) return null;
+
+  final id = (message.messageId != null && message.messageId!.isNotEmpty)
+      ? message.messageId!
+      : '${message.sentTime?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}_${title.hashCode}';
+
+  return AppNotification(
+    id: id,
+    title: title.isNotEmpty ? title : 'KolkataFish',
+    body: body,
+    type: message.data['type']?.toString() ?? 'general',
+    productId: message.data['product_id']?.toString() ?? '',
+    receivedAt: message.sentTime ?? DateTime.now(),
+  );
+}
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     await Firebase.initializeApp();
+    final item = _toAppNotification(message);
+    if (item != null) {
+      await NotificationProvider.persistToPrefs(item);
+    }
   } catch (_) {}
 }
 
@@ -28,8 +53,24 @@ class PushNotificationService {
   String? _lastEmail;
   int? _lastUserId;
   final StoreApiService _storeApi = StoreApiService();
+  NotificationProvider? _notificationProvider;
 
   String? get token => _token;
+
+  void attachNotificationProvider(NotificationProvider provider) {
+    _notificationProvider = provider;
+  }
+
+  Future<void> _recordNotification(RemoteMessage message) async {
+    final item = _toAppNotification(message);
+    if (item == null) return;
+    final provider = _notificationProvider;
+    if (provider != null) {
+      await provider.addNotification(item);
+    } else {
+      await NotificationProvider.persistToPrefs(item);
+    }
+  }
 
   Future<void> init() async {
     if (_initialized || kIsWeb) return;
@@ -79,6 +120,7 @@ class PushNotificationService {
   }
 
   void _showForegroundNotification(RemoteMessage message) {
+    _recordNotification(message);
     final notification = message.notification;
     final ctx = KolkataFishApp.navigatorKey.currentContext;
     if (notification == null || ctx == null) return;
@@ -93,6 +135,7 @@ class PushNotificationService {
   }
 
   Future<void> _handleMessageTap(RemoteMessage message) async {
+    await _recordNotification(message);
     final type = message.data['type']?.toString() ?? '';
     final productId = message.data['product_id']?.toString() ?? '';
     if (type != 'stock_available' || productId.isEmpty) return;

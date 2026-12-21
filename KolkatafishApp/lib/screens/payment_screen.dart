@@ -260,17 +260,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final address = '${widget.address1}, ${widget.city} - ${widget.pincode}';
     final (firstName, lastName) = _nameParts;
 
-    // Delivery date/slot and optional customer note
-    final noteBuffer = StringBuffer()
-      ..writeln('Delivery Date: ${widget.deliveryDate}')
-      ..writeln('Delivery Slot: ${widget.deliverySlot}')
-      ..writeln('add_delivery_date: ${widget.deliveryDate}')
-      ..writeln('add_delivery_time: ${widget.deliverySlot}');
+    // Optional alternative phone and customer note (delivery date/slot sync via dedicated meta endpoint).
+    final noteBuffer = StringBuffer();
     if (widget.altPhone.trim().isNotEmpty) {
       noteBuffer.writeln('Alternative Phone: ${widget.altPhone.trim()}');
     }
     if (widget.customerNote.trim().isNotEmpty) {
-      noteBuffer.writeln('Customer Note: ${widget.customerNote.trim()}');
+      noteBuffer.writeln(widget.customerNote.trim());
     }
 
     StoreCheckoutResult? result;

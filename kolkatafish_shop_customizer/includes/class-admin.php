@@ -58,6 +58,12 @@ class Admin {
 		add_action( 'admin_post_kolkatafish_sc_save_push_settings', array( $this, 'handle_save_push_settings' ) );
 		add_action( 'admin_post_kolkatafish_sc_send_push', array( $this, 'handle_send_push' ) );
 		add_action( 'admin_post_kolkatafish_sc_clear_push_log', array( $this, 'handle_clear_push_log' ) );
+
+		// Customer Note column in WooCommerce Orders list table (supports both legacy CPT and HPOS).
+		add_filter( 'manage_edit-shop_order_columns', array( $this, 'add_customer_note_order_column' ), 25 );
+		add_action( 'manage_shop_order_posts_custom_column', array( $this, 'render_legacy_customer_note_column' ), 25, 2 );
+		add_filter( 'woocommerce_shop_order_list_table_columns', array( $this, 'add_customer_note_order_column' ), 25 );
+		add_action( 'woocommerce_shop_order_list_table_custom_column', array( $this, 'render_hpos_customer_note_column' ), 25, 2 );
 	}
 
 	/**
@@ -689,6 +695,7 @@ class Admin {
 		$settings['enable_alternative_phone']     = isset( $_POST['enable_alternative_phone'] ) ? sanitize_text_field( wp_unslash( $_POST['enable_alternative_phone'] ) ) : 'no';
 		$settings['enable_weight_pricing']        = isset( $_POST['enable_weight_pricing'] ) ? sanitize_text_field( wp_unslash( $_POST['enable_weight_pricing'] ) ) : 'no';
 		$settings['stripe_gateway_title']         = isset( $_POST['stripe_gateway_title'] ) ? sanitize_text_field( wp_unslash( $_POST['stripe_gateway_title'] ) ) : '';
+		$settings['show_customer_note_order_list'] = isset( $_POST['show_customer_note_order_list'] ) ? sanitize_text_field( wp_unslash( $_POST['show_customer_note_order_list'] ) ) : 'no';
 
 		// Thermal printing settings.
 		$settings['enable_thermal_print_orders'] = isset( $_POST['enable_thermal_print_orders'] ) ? sanitize_text_field( wp_unslash( $_POST['enable_thermal_print_orders'] ) ) : 'no';
@@ -795,5 +802,105 @@ class Admin {
 
 		wp_safe_redirect( admin_url( 'admin.php?page=kolkatafish-shop-customizer&tab=push_notifications&message=log_cleared' ) );
 		exit;
+	}
+
+	/**
+	 * Add the Customer Note column to the WooCommerce Orders list table when enabled.
+	 *
+	 * @param array $columns Existing columns.
+	 * @return array
+	 */
+	public function add_customer_note_order_column( $columns ) {
+		$settings = $this->helper->get_settings();
+		if ( 'yes' !== ( $settings['show_customer_note_order_list'] ?? 'no' ) ) {
+			return $columns;
+		}
+
+		$new_columns = array();
+		foreach ( $columns as $key => $label ) {
+			$new_columns[ $key ] = $label;
+
+			// Place right after delivery_slot if present.
+			if ( 'delivery_slot' === $key && ! isset( $new_columns['customer_note'] ) ) {
+				$new_columns['customer_note'] = __( 'Customer Note', 'kolkatafish-shop-customizer' );
+			}
+		}
+
+		if ( ! isset( $new_columns['customer_note'] ) ) {
+			$new_columns['customer_note'] = __( 'Customer Note', 'kolkatafish-shop-customizer' );
+		}
+
+		return $new_columns;
+	}
+
+	/**
+	 * Render Customer Note column content in legacy CPT order list table.
+	 *
+	 * @param string $column  Column name.
+	 * @param int    $post_id Order post ID.
+	 * @return void
+	 */
+	public function render_legacy_customer_note_column( $column, $post_id ) {
+		if ( 'customer_note' !== $column ) {
+			return;
+		}
+
+		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $post_id ) : null;
+		$this->output_customer_note( $order );
+	}
+
+	/**
+	 * Render Customer Note column content in HPOS order list table.
+	 *
+	 * @param string    $column Column name.
+	 * @param \WC_Order $order  Order object.
+	 * @return void
+	 */
+	public function render_hpos_customer_note_column( $column, $order ) {
+		if ( 'customer_note' !== $column ) {
+			return;
+		}
+
+		$this->output_customer_note( $order );
+	}
+
+	/**
+	 * Safely output an order's customer note.
+	 *
+	 * @param \WC_Order|false|null $order Order object.
+	 * @return void
+	 */
+	private function output_customer_note( $order ) {
+		if ( ! $order || ! is_callable( array( $order, 'get_customer_note' ) ) ) {
+			echo '&mdash;';
+			return;
+		}
+
+		$note = trim( (string) $order->get_customer_note() );
+		if ( '' === $note ) {
+			echo '&mdash;';
+			return;
+		}
+
+		// Strip legacy delivery slot lines that older app versions wrote into customer_note.
+		$lines    = preg_split( '/\r\n|\r|\n/', $note );
+		$filtered = array();
+		foreach ( $lines as $line ) {
+			$trimmed = trim( $line );
+			if ( '' === $trimmed ) {
+				continue;
+			}
+			if ( preg_match( '/^(?:Delivery Date|Delivery Slot|add_delivery_date|add_delivery_time)\s*:/i', $trimmed ) ) {
+				continue;
+			}
+			$filtered[] = $trimmed;
+		}
+
+		if ( empty( $filtered ) ) {
+			echo '&mdash;';
+			return;
+		}
+
+		echo '<span style="display:block; max-width:220px; white-space:normal; word-break:break-word; font-size:12px; line-height:1.4;">' . nl2br( esc_html( implode( "\n", $filtered ) ) ) . '</span>';
 	}
 }

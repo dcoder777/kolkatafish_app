@@ -64,7 +64,7 @@ class Delivery_Slots {
 		$timezone     = new \DateTimeZone( 'Asia/Kolkata' );
 		$now          = new \DateTime( 'now', $timezone );
 		$current_hour = (int) $now->format( 'H' );
-		$min_date     = $current_hour < 20 ? 0 : 1;
+		$min_date     = $current_hour < 17 ? 0 : 1;
 		$today_str    = $now->format( 'd/m/Y' );
 		$tomorrow_str = ( clone $now )->modify( '+1 day' )->format( 'd/m/Y' );
 
@@ -301,7 +301,7 @@ class Delivery_Slots {
 				}
 			}
 
-			if ( $current_hour < 20 && $allow_5_8 && $this->is_slot_enabled( 'enable_slot_5_8' ) ) {
+			if ( $current_hour < 17 && $allow_5_8 && $this->is_slot_enabled( 'enable_slot_5_8' ) ) {
 				$slots[] = array(
 					'value'    => '5:00pm - 8:00pm',
 					'label'    => '5:00pm - 8:00pm',
@@ -573,7 +573,7 @@ class Delivery_Slots {
 				return;
 			}
 
-			if ( $current_hour >= 20 && '5:00pm - 8:00pm' === $delivery_slot ) {
+			if ( $current_hour >= 17 && '5:00pm - 8:00pm' === $delivery_slot ) {
 				wc_add_notice(
 					__( 'Evening (5:00pm - 8:00pm) delivery slot is already closed for today.', 'kolkatafish-shop-customizer' ),
 					'error'

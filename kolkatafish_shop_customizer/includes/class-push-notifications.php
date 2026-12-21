@@ -23,6 +23,13 @@ class Push_Notifications {
 	const META_LAST_STOCK_STATUS = '_kf_last_stock_status';
 
 	/**
+	 * Captured previous DB stock status per product ID during a save lifecycle.
+	 *
+	 * @var array<int, string>
+	 */
+	private $pending_prev_stock_status = array();
+
+	/**
 	 * Register WordPress & WooCommerce hooks.
 	 *
 	 * @return void
@@ -30,6 +37,7 @@ class Push_Notifications {
 	public function register_hooks() {
 		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'woocommerce_order_status_changed', array( $this, 'on_order_status_changed' ), 10, 4 );
+		add_action( 'woocommerce_before_product_object_save', array( $this, 'capture_previous_stock_status' ), 10, 1 );
 		add_action( 'woocommerce_product_set_stock_status', array( $this, 'on_stock_status_changed' ), 10, 3 );
 		add_action( 'woocommerce_variation_set_stock_status', array( $this, 'on_stock_status_changed' ), 10, 3 );
 		add_action( 'woocommerce_product_set_stock', array( $this, 'on_stock_quantity_changed' ), 10, 1 );
@@ -316,6 +324,30 @@ class Push_Notifications {
 	}
 
 	/**
+	 * Capture the persisted `_stock_status` before WooCommerce writes the save.
+	 *
+	 * This ensures existing products that were already `outofstock` before
+	 * `_kf_last_stock_status` was introduced still trigger a notification on
+	 * their first transition back to `instock`.
+	 *
+	 * @param \WC_Product $product Product or variation object.
+	 * @return void
+	 */
+	public function capture_previous_stock_status( $product ) {
+		if ( ! $product instanceof \WC_Product ) {
+			return;
+		}
+		$product_id = absint( $product->get_id() );
+		if ( ! $product_id || isset( $this->pending_prev_stock_status[ $product_id ] ) ) {
+			return;
+		}
+		$db_status = strtolower( sanitize_key( (string) get_post_meta( $product_id, '_stock_status', true ) ) );
+		if ( '' !== $db_status ) {
+			$this->pending_prev_stock_status[ $product_id ] = $db_status;
+		}
+	}
+
+	/**
 	 * Handle WooCommerce stock quantity updates (e.g. 0 -> positive).
 	 *
 	 * @param \WC_Product $product Product or variation object.
@@ -346,8 +378,15 @@ class Push_Notifications {
 			return;
 		}
 
-		$prev_status = (string) get_post_meta( $product_id, self::META_LAST_STOCK_STATUS, true );
-		if ( $prev_status !== $stock_status ) {
+		$tracked_prev = strtolower( sanitize_key( (string) get_post_meta( $product_id, self::META_LAST_STOCK_STATUS, true ) ) );
+		if ( isset( $this->pending_prev_stock_status[ $product_id ] ) ) {
+			$prev_status = $this->pending_prev_stock_status[ $product_id ];
+			unset( $this->pending_prev_stock_status[ $product_id ] );
+		} else {
+			$prev_status = $tracked_prev;
+		}
+
+		if ( $tracked_prev !== $stock_status ) {
 			update_post_meta( $product_id, self::META_LAST_STOCK_STATUS, $stock_status );
 		}
 

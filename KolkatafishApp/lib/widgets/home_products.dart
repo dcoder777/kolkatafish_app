@@ -41,13 +41,15 @@ class HomeProductsState extends State<HomeProducts> {
       final page = await _service.fetchProducts(page: 1, perPage: _count);
       if (!mounted) return;
       setState(() {
-        _items = page.items;
+        _items = SeaProduct.sortInStockFirst(page.items);
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _items = seafoodProducts.where((p) => p.isFeatured).toList();
+        _items = SeaProduct.sortInStockFirst(
+          seafoodProducts.where((p) => p.isFeatured).toList(),
+        );
         _loading = false;
       });
     }
@@ -76,7 +78,7 @@ class HomeProductsState extends State<HomeProducts> {
         crossAxisCount: 2,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
-        childAspectRatio: 0.58,
+        childAspectRatio: 0.54,
       ),
       itemCount: _items.length,
       itemBuilder: (context, index) {

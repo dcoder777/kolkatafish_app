@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'providers/cart_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/connectivity_provider.dart';
+import 'providers/notification_provider.dart';
 import 'screens/splash_screen.dart';
 import 'services/push_notification_service.dart';
 import 'widgets/connectivity_listener.dart';
@@ -12,6 +13,9 @@ import 'widgets/connectivity_listener.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  final notificationProvider = NotificationProvider(prefs);
+  PushNotificationService.instance
+      .attachNotificationProvider(notificationProvider);
   await PushNotificationService.instance.init();
 
   runApp(
@@ -20,6 +24,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => CartProvider(prefs)),
         ChangeNotifierProvider(create: (_) => AuthProvider(prefs)),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
+        ChangeNotifierProvider.value(value: notificationProvider),
       ],
       child: const KolkataFishApp(),
     ),

@@ -134,6 +134,47 @@ class ProductCard extends StatelessWidget {
                             color:
                                 product.inStock ? Colors.green : Colors.red)),
                   ]),
+                  if (product.availableSlots.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 3,
+                      runSpacing: 3,
+                      children: [
+                        Icon(
+                          Icons.schedule,
+                          size: 11,
+                          color: Colors.grey.shade600,
+                        ),
+                        ...product.availableSlots.map(
+                          (slot) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF55D2C)
+                                  .withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: const Color(0xFFF55D2C)
+                                    .withValues(alpha: 0.28),
+                                width: 0.6,
+                              ),
+                            ),
+                            child: Text(
+                              slot,
+                              style: GoogleFonts.poppins(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFFD64416),
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,

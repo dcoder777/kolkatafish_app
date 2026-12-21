@@ -84,6 +84,7 @@ class Activator {
 			'mobile_validation_message'      => __( 'Please enter a valid 10-digit Indian mobile number.', 'kolkatafish-shop-customizer' ),
 			'enable_weight_pricing'          => 'no',
 			'enable_alternative_phone'       => 'no',
+			'show_customer_note_order_list'  => 'no',
 		);
 
 		if ( false === get_option( 'kolkatafish_sc_settings' ) ) {
