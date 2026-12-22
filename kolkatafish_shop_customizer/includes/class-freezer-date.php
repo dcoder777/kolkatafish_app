@@ -3,7 +3,7 @@
  * Freezer Date class.
  *
  * Adds a Freezer Date column and quick-edit popup modal to the WooCommerce
- * Products list table, plus a 3" x 1.5" thermal label print endpoint.
+ * Products list table, plus a 1.5" x 1.5" thermal label print endpoint.
  *
  * @package KolkataFish\ShopCustomizer
  */
@@ -111,7 +111,7 @@ class Freezer_Date {
 					target="_blank"
 					rel="noopener noreferrer"
 					class="button button-small kf-freezer-print-btn <?php echo '' === $raw_date ? 'is-hidden' : ''; ?>"
-					title="<?php esc_attr_e( 'Print 1.5" x 3" Freezer Date Label', 'kolkatafish-shop-customizer' ); ?>"
+					title="<?php esc_attr_e( 'Print 1.5" x 1.5" Freezer Date Label', 'kolkatafish-shop-customizer' ); ?>"
 				>
 					<span class="dashicons dashicons-printer"></span>
 				</a>
@@ -308,7 +308,7 @@ class Freezer_Date {
 					<p class="kf-freezer-product-label" id="kf-freezer-product-name"></p>
 					<label for="kf-freezer-date-input"><?php esc_html_e( 'Select Freezer Date', 'kolkatafish-shop-customizer' ); ?></label>
 					<input type="date" id="kf-freezer-date-input" value="<?php echo esc_attr( $today_date ); ?>" />
-					<p class="kf-freezer-hint"><?php esc_html_e( 'Prints on 1.5" × 3" thermal label printer.', 'kolkatafish-shop-customizer' ); ?></p>
+					<p class="kf-freezer-hint"><?php esc_html_e( 'Prints on 1.5" × 1.5" thermal label printer.', 'kolkatafish-shop-customizer' ); ?></p>
 					<div id="kf-freezer-modal-status"></div>
 				</div>
 				<div class="kf-freezer-modal-footer">
@@ -517,7 +517,7 @@ class Freezer_Date {
 	}
 
 	/**
-	 * Render a standalone 1.5" x 3" thermal label print page for a product's freezer date.
+	 * Render a standalone 1.5" x 1.5" thermal label print page for a product's freezer date.
 	 *
 	 * @return void
 	 */
@@ -563,7 +563,7 @@ class Freezer_Date {
 			<title><?php echo esc_html( sprintf( 'Freezer Label - %s', $product_name ) ); ?></title>
 			<style>
 				@page {
-					size: 1.5in 3in;
+					size: 1.5in 1.5in;
 					margin: 0;
 				}
 				* {
@@ -606,10 +606,10 @@ class Freezer_Date {
 				}
 				.kf-label {
 					width: 1.5in;
-					height: 3in;
+					height: 1.5in;
 					background: #fff;
 					border: 1px dashed #999;
-					padding: 0.14in 0.1in;
+					padding: 0.08in;
 					display: flex;
 					flex-direction: column;
 					align-items: center;
@@ -618,53 +618,53 @@ class Freezer_Date {
 					overflow: hidden;
 				}
 				.kf-brand {
-					font-size: 8.5pt;
+					font-size: 7.5pt;
 					font-weight: 700;
-					letter-spacing: 0.6px;
+					letter-spacing: 0.5px;
 					text-transform: uppercase;
 					border-bottom: 1.5px solid #000;
 					width: 100%;
-					padding-bottom: 4px;
+					padding-bottom: 2px;
 				}
 				.kf-product-name {
-					font-size: 10.5pt;
+					font-size: 9pt;
 					font-weight: 700;
-					line-height: 1.22;
+					line-height: 1.15;
 					display: -webkit-box;
-					-webkit-line-clamp: 4;
+					-webkit-line-clamp: 3;
 					-webkit-box-orient: vertical;
 					overflow: hidden;
 					word-break: break-word;
-					margin: 6px 0;
+					margin: 3px 0;
 				}
 				.kf-date-box {
 					width: 100%;
 					border: 1.5px solid #000;
 					border-radius: 3px;
-					padding: 6px 4px;
+					padding: 3px 4px;
 				}
 				.kf-date-heading {
-					font-size: 6.5pt;
+					font-size: 6pt;
 					font-weight: 700;
 					letter-spacing: 0.5px;
 					text-transform: uppercase;
-					line-height: 1.2;
-					margin-bottom: 2px;
+					line-height: 1.15;
+					margin-bottom: 1px;
 				}
 				.kf-date-value {
-					font-size: 11.5pt;
+					font-size: 10pt;
 					font-weight: 800;
-					line-height: 1.2;
+					line-height: 1.15;
 				}
 				.kf-sku {
-					font-size: 7pt;
+					font-size: 6.5pt;
 					font-weight: 600;
 					line-height: 1;
 				}
 				@media print {
 					html, body {
 						width: 1.5in;
-						height: 3in;
+						height: 1.5in;
 						background: #fff;
 					}
 					.kf-toolbar {
@@ -682,7 +682,7 @@ class Freezer_Date {
 		</head>
 		<body>
 			<div class="kf-toolbar">
-				<button type="button" onclick="window.print();"><?php esc_html_e( 'Print Label (1.5" × 3")', 'kolkatafish-shop-customizer' ); ?></button>
+				<button type="button" onclick="window.print();"><?php esc_html_e( 'Print Label (1.5" × 1.5")', 'kolkatafish-shop-customizer' ); ?></button>
 				<button type="button" class="secondary" onclick="window.close();"><?php esc_html_e( 'Close', 'kolkatafish-shop-customizer' ); ?></button>
 			</div>
 			<div class="kf-preview-wrap">
